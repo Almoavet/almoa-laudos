@@ -125,7 +125,7 @@ main.app{margin-left:232px;padding:24px 28px 110px;max-width:1240px}
 .acoes .st{font-size:12px;color:var(--mut)}
 
 /* ---------- consulta ---------- */
-.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:16px}
 .stat{background:#fff;border:1px solid var(--borda);border-radius:var(--r);padding:12px 14px;box-shadow:var(--sh)}
 .stat b{display:block;font-size:22px;color:var(--azul)} .stat span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
 .tab-c{width:100%;border-collapse:collapse}
@@ -260,6 +260,20 @@ body.com-laudo{overflow:hidden}
 .passos{margin:8px 0 4px 18px;padding:0;line-height:1.8}
 .ia-txt{width:100%;border:1px solid var(--borda);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace}
 a.btn{text-decoration:none}
+.ecg-drop{border:2px dashed var(--azul2);border-radius:12px;padding:18px;text-align:center;color:#4a5568;background:#f7faff;margin-bottom:10px}
+.ecg-drop.over{background:var(--azul-cl)}
+.ecg-drop .btn{margin-left:6px}
+.ecg-imgs{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.ecg-imgs figure{margin:0;border:1px solid var(--borda);border-radius:10px;overflow:hidden;background:#fff}
+.ecg-imgs img{width:100%;display:block;max-height:520px;object-fit:contain;background:#fff}
+.ecg-imgs figcaption{display:flex;gap:8px;padding:8px;border-top:1px solid var(--borda)}
+.ecg-imgs figcaption input{flex:1;border:1px solid var(--borda);border-radius:6px;padding:5px 8px}
+.b-eletrocardiograma{background:#fff0e3;color:#8a4500}
+.lg-imgs{break-inside:auto}
+.lg-fig{margin:4px 0 8px;break-inside:avoid}
+.lg-fig img{width:100%;display:block;border:1px solid #cfd8e6;border-radius:4px}
+.lg-fig figcaption{font-size:7.6pt;color:#6b7486;text-align:center;margin-top:2px}
+.lg-imgs .lg-sec-t{break-after:avoid}
 
 </style>
 </head>
@@ -1355,7 +1369,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp
 const GRUPOS = {
   hemo:'Hemograma completo', bio:'Bioquímica sérica', lab:'Interpretação laboratorial',
   oto:'Citologia otológica', pele:'Citologia / Parasitológico de pele',
-  us:'Ultrassonografia abdominal', gest:'Ultrassonografia gestacional', eco:'Ecocardiograma', geral:'Conclusão',
+  us:'Ultrassonografia abdominal', gest:'Ultrassonografia gestacional', eco:'Ecocardiograma', ecg:'Eletrocardiograma', geral:'Conclusão',
 };
 
 /* ---------------- state → snapshot ---------------- */
@@ -1422,6 +1436,18 @@ function construirSnapshot(st){
     S.secoes.push({key:'eco_med', grupo:'eco', titulo:'Medidas ecocardiográficas', tipo:'medidas',
       linhas: e.medidas.map(m => ({label:m.label, valor:m.valor, un:m.un, refTxt:m.ref?(m.ref.txt||fmtRef(m.ref)):'', flag:m.flag, fn:m.fonte?fonteIdx(m.fonte):null}))});
     texto('eco_txt','eco','Achados ecocardiográficos', st.textos.eco || [...e.linhas, ...e.classificacao].join('\n'));
+  }
+  if (st.modulos.ecg){
+    const g = avaliarECG(st.ecg, ctx), e = st.ecg;
+    const reg = [['Tempo de registro', e.duracao?fmtNum(e.duracao)+' s':''],['Frequência de amostragem', e.amostragem?fmtNum(e.amostragem)+' Hz':''],['Velocidade/sensibilidade', e.velocidade||''],['Posicionamento', e.posicao||'']].filter(x=>x[1]);
+    if (reg.length) S.secoes.push({key:'ecg_reg', grupo:'ecg', titulo:'Registro', tipo:'kv', linhas:reg});
+    const fn = fonteIdx(ECG_FONTES.tilley);
+    if (g.medidas.length) S.secoes.push({key:'ecg_med', grupo:'ecg', titulo:'Parâmetros eletrocardiográficos (derivação II)', tipo:'medidas',
+      linhas: g.medidas.map(m => ({label:m.label, valor:m.valor, un:m.un, refTxt:m.refTxt||'—', flag:m.flag, fn: m.ref?fn:(m.id==='qtcv'?fonteIdx(ECG_FONTES.vdw):null)}))});
+    if (g.ectopia.length) S.secoes.push({key:'ecg_ect', grupo:'ecg', titulo:'Contagem de complexos e ectopia', tipo:'kv', linhas:g.ectopia});
+    if ((e.imagens||[]).length) S.secoes.push({key:'ecg_img', grupo:'ecg', titulo:'Traçado eletrocardiográfico', tipo:'imagens', imagens:e.imagens.map(i=>({src:i.src, legenda:i.legenda||''}))});
+    texto('ecg_txt','ecg','Interpretação', st.textos.ecg_interp);
+    texto('ecg_concl','ecg','Conclusão', st.textos.ecg_concl);
   }
   texto('concl','geral','Conclusão', st.textos.conclusao_geral);
   return S;
@@ -1547,6 +1573,10 @@ function renderLaudo(meta, S, opts){
       if (s.alerta && s.alerta.length) html += `<div class="lg-alerta">${s.alerta.map(esc).join('<br>')}</div>`;
       if (s.texto) html += `<div class="lg-txt">${esc(s.texto).replace(/\n/g,'<br>')}</div>`;
       html += `</div>`;
+    } else if (s.tipo === 'kv'){
+      html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div><table class="lg-tab"><tbody>${s.linhas.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</tbody></table></div>`;
+    } else if (s.tipo === 'imagens'){
+      html += `<div class="lg-sec lg-imgs"><div class="lg-sec-t">${esc(s.titulo)}</div>${s.imagens.map(i=>`<figure class="lg-fig"><img src="${i.src}">${i.legenda?`<figcaption>${esc(i.legenda)}</figcaption>`:''}</figure>`).join('')}</div>`;
     } else if (s.tipo === 'cito'){
       html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div>`;
       if (s.blocos){
@@ -1568,6 +1598,7 @@ function renderLaudo(meta, S, opts){
   const fontes = [...usadas].sort((a,b)=>a-b).map(i => `<div><sup>${i}</sup> ${esc(S.fontes[i-1]||'')}</div>`).join('');
   const temUS = secoes.some(s => ['us','gest','eco'].includes(s.grupo));
   const temLab = secoes.some(s => ['hemo','bio'].includes(s.grupo));
+  const temECG = secoes.some(s => s.grupo==='ecg');
   const ass = meta.assinatura;
   const resp = meta.liberado || {nome:cfg.resp_nome, crmv:cfg.resp_crmv};
   const dataEmi = meta.data_emissao ? new Date(meta.data_emissao) : new Date();
@@ -1600,7 +1631,7 @@ function renderLaudo(meta, S, opts){
     <main class="lg-body">${html || '<div class="lg-vazio">Nenhuma seção selecionada.</div>'}</main>
     ${fontes?`<div class="lg-fontes"><b>Fontes dos valores de referência</b>${fontes}</div>`:''}
     <footer class="lg-foot">
-      <div class="lg-disc">${temLab?esc(cfg.disc_lab)+' ':''}${temUS?esc(cfg.disc_img):''}</div>
+      <div class="lg-disc">${temLab?esc(cfg.disc_lab)+' ':''}${temUS?esc(cfg.disc_img)+' ':''}${temECG?esc(cfg.disc_ecg||'O eletrocardiograma de repouso registra um curto período; arritmias intermitentes podem não ser detectadas — considerar Holter 24 h quando indicado clinicamente.'):''}</div>
       <div class="lg-ass">
         <div class="lg-ass-box">${ass?`<div class="lg-sig"><b>✓ Assinado eletronicamente</b><br>${esc(ass.cn||'')}${ass.emissor?'<br><span>Emissor: '+esc(ass.emissor)+'</span>':''}<br><span>${esc(new Date(ass.em).toLocaleString('pt-BR'))} • Hash SHA-256 ${esc((ass.hash||'').slice(0,16))}…</span></div>`:'<div class="lg-sig-line"></div>'}</div>
         <div class="lg-ass-nome">${esc(resp.nome)}</div><div class="lg-ass-crmv">${esc(resp.crmv)} • Médico(a)-veterinário(a) responsável</div>
@@ -1630,6 +1661,7 @@ const MODULOS = [
   {id:'doppler', nome:'Doppler',              ic:'🌊'},
   {id:'gest',    nome:'Gestacional',          ic:'🤰'},
   {id:'eco',     nome:'Ecocardiograma',       ic:'❤️'},
+  {id:'ecg',     nome:'Eletrocardiograma',    ic:'📈'},
 ];
 
 function get(o, path){ return path.split('.').reduce((a,k)=> (a==null?undefined:a[k]), o); }
@@ -1899,14 +1931,338 @@ const TEXTOS = [
   {k:'us_dd', t:'Ultrassom — possibilidades diagnósticas', mod:['us','doppler']},
   {k:'gest', t:'Gestacional — comentário', mod:['gest']},
   {k:'eco', t:'Ecocardiograma — achados e conclusão', mod:['eco']},
+  {k:'ecg_interp', t:'Eletrocardiograma — interpretação', mod:['ecg']},
+  {k:'ecg_concl', t:'Eletrocardiograma — conclusão', mod:['ecg']},
   {k:'conclusao_geral', t:'Conclusão geral (opcional)', mod:null},
 ];
 function formTextos(){
   const ativos = TEXTOS.filter(x => !x.mod || x.mod.some(m => st.modulos[m]));
   return ativos.map(x => `<label class="f txt"><span>${esc(x.t)} ${st.textosManual[x.k]?'<em class="tag">editado</em>':''}${st.textosIA[x.k]?'<em class="tag ia">IA</em>':''}
     <button class="mini" data-regen="${x.k}">↻ automático</button></span>
-    <textarea data-k="textos.${x.k}" data-txt="${x.k}" rows="${x.k.startsWith('us_')||x.k==='eco'?5:3}">${esc(st.textos[x.k]||'')}</textarea></label>`).join('');
+    <textarea data-k="textos.${x.k}" data-txt="${x.k}" rows="${x.k.startsWith('us_')||x.k==='eco'||x.k==='ecg_interp'?5:3}">${esc(st.textos[x.k]||'')}</textarea></label>`).join('');
 }
+
+/* =====================================================================
+   ELETROCARDIOGRAMA — referências por espécie, idade, porte e raça;
+   interpretação por regras; traçados anexados como imagem.
+   ===================================================================== */
+
+const ECG_FONTES = {
+  tilley: 'Tilley, Essentials of Canine and Feline Electrocardiography (valores de referência, derivação II)',
+  pwave: 'Eixo da onda P: Santilli et al., Electrocardiography of the Dog and Cat (2ª ed.)',
+  vdw: 'QTc por Van de Water (QTc = QT − 0,087 × (RR − 1000)); não há fórmula universal para cães',
+  esvc: 'ESVC — triagem de cardiomiopatia dilatada em Dobermanns (Wess et al., J Vet Cardiol 2017)',
+  arvc: 'Cardiomiopatia arritmogênica do VD em Boxers — ≥ 100 CVP/24 h, pares ou fenômeno R sobre T (Holter)',
+  sexo: 'Sem diferença significativa dos parâmetros eletrocardiográficos entre sexos (Open Vet J 2020; Tilley)',
+};
+
+/* ---------- raças ---------- */
+const RACAS_GIGANTES = ['dogue alemao','dogue alemão','great dane','sao bernardo','são bernardo','mastiff','mastim','terra nova','newfoundland','wolfhound','lebrel','fila','leonberger','bernese','boiadeiro bernes','dogue de bordeaux','cane corso','rottweiler','tosa'];
+const RACAS_TOY = ['chihuahua','yorkshire','pinscher','maltes','maltês','lulu','spitz','poodle toy','toy','shih tzu','shih-tzu','pug','papillon','bichon','lhasa','pequines','pequinês','griffon','dachshund mini','teckel mini'];
+function norm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
+function porteECG(ctx){
+  const r = norm(ctx.raca), p = ctx.peso;
+  if (RACAS_GIGANTES.some(x => r.includes(norm(x))) || (p && p >= 45)) return 'gigante';
+  if (RACAS_TOY.some(x => r.includes(norm(x))) || (p && p < 5)) return 'toy';
+  return 'medio';
+}
+
+/* alertas por raça (cão e gato) */
+const ALERTAS_RACA = [
+  {esp:'cao', re:/doberman/, txt:'Dobermann: raça com alta prevalência de cardiomiopatia dilatada com fase oculta arritmogênica. A triagem recomendada pela ESVC a partir dos 3 anos combina Holter 24 h e ecocardiograma anualmente; ≥ 1 complexo ventricular prematuro (CVP) em ECG de 5 minutos é altamente específico (≈ 97%) para > 100 CVP/24 h.', fonte:'esvc', ve:'Dobermann com CVP no ECG de repouso: indicado Holter 24 h e ecocardiograma (critério ESVC).'},
+  {esp:'cao', re:/boxer/, txt:'Boxer: predisposição à cardiomiopatia arritmogênica do ventrículo direito (CVPs com morfologia de bloqueio de ramo esquerdo — positivos em DII, DIII e aVF). ECG de repouso normal não exclui a doença.', fonte:'arvc', ve:'Boxer com CVP: indicado Holter 24 h (critério: ≥ 100 CVP/24 h, pares ou R sobre T) e ecocardiograma.'},
+  {esp:'cao', re:/bulldog|buldogue|pug|shih|lhasa|boston|boxer|pequin|cavalier/, txt:'Raça braquicefálica: tônus vagal elevado — arritmia sinusal acentuada, marcapasso migratório e pausas sinusais são frequentes e geralmente fisiológicos.', fonte:'tilley'},
+  {esp:'cao', re:/schnauzer|west highland|westie|cocker|dachshund|teckel/, txt:'Raça predisposta à doença do nó sinusal (síndrome do seio doente): pausas sinusais longas, bradicardia e alternância bradi-taquicardia merecem Holter, especialmente com síncope.', fonte:'tilley'},
+  {esp:'cao', re:/labrador/, txt:'Labrador: predisposição a vias acessórias (pré-excitação/taquicardia por reentrada atrioventricular) e à displasia da valva tricúspide.', fonte:'tilley'},
+  {esp:'cao', re:/pastor alemao|pastor alemão|german shepherd/, txt:'Pastor Alemão: descritas arritmias ventriculares hereditárias em cães jovens (risco de morte súbita durante o sono/repouso).', fonte:'tilley'},
+  {esp:'cao', re:/greyhound|galgo|whippet|saluki|borzoi/, txt:'Lebréis (sighthounds): frequência cardíaca de repouso mais baixa e voltagens de QRS mais altas que outras raças, sem significado patológico.', fonte:'tilley'},
+  {esp:'cao', re:/cavalier/, txt:'Cavalier King Charles: alta prevalência de doença mixomatosa da valva mitral; sinais de sobrecarga atrial esquerda no ECG reforçam indicação de ecocardiograma.', fonte:'tilley'},
+  {esp:'gato', re:/maine|ragdoll|sphynx|british|persa|bengal|norueg/, txt:'Raça felina predisposta à cardiomiopatia hipertrófica. Desvio do eixo para a esquerda (padrão de hemibloqueio anterior esquerdo), arritmias ventriculares ou taquicardia sustentam indicação de ecocardiograma.', fonte:'tilley'},
+];
+
+/* ---------- referências ---------- */
+function refsECG(ctx){
+  const gato = ctx.esp === 'gato';
+  const porte = gato ? null : porteECG(ctx);
+  const filhote = ctx.meses != null && ctx.meses < 12;
+  const R = {};
+  if (gato) {
+    R.fc = {min:120, max:240, txt:'120 – 240 bpm'};
+    R.p_ms = {max:40, txt:'≤ 40 ms'}; R.p_mv = {max:0.2, txt:'≤ 0,2 mV'};
+    R.pr = {min:50, max:90, txt:'50 – 90 ms'}; R.qrs = {max:40, txt:'≤ 40 ms'}; R.r_mv = {max:0.9, txt:'≤ 0,9 mV'};
+    R.qt = {min:120, max:180, txt:'120 – 180 ms'};
+    R.eixo_qrs = {min:0, max:160, txt:'0° a +160°'}; R.eixo_p = {min:0, max:90, txt:'0° a +90°'};
+    R.t_mv = {max:0.3, txt:'≤ 0,3 mV'};
+  } else {
+    if (filhote) R.fc = {min:70, max:220, txt:'70 – 220 bpm (filhotes)'};
+    else if (porte==='toy') R.fc = {min:70, max:180, txt:'70 – 180 bpm (raças toy)'};
+    else if (porte==='gigante') R.fc = {min:60, max:140, txt:'60 – 140 bpm (raças gigantes)'};
+    else R.fc = {min:70, max:160, txt:'70 – 160 bpm (adultos)'};
+    R.p_ms = porte==='gigante' ? {max:50, txt:'≤ 50 ms (raças gigantes)'} : {max:40, txt:'≤ 40 ms'};
+    R.p_mv = {max:0.4, txt:'≤ 0,4 mV'};
+    R.pr = {min:60, max:130, txt:'60 – 130 ms'};
+    R.qrs = porte==='gigante' ? {max:60, txt:'≤ 60 ms (raças gigantes)'} : {max:50, txt:'≤ 50 ms'};
+    R.r_mv = porte==='gigante' ? {max:2.5, txt:'≤ 2,5 mV (raças gigantes)'} : {max:2.0, txt:'≤ 2,0 mV'};
+    R.qt = {min:150, max:250, txt:'150 – 250 ms'};
+    R.eixo_qrs = {min:40, max:100, txt:'+40° a +100°'}; R.eixo_p = {min:-18, max:90, txt:'−18° a +90°'};
+  }
+  return {R, porte, filhote};
+}
+
+const ECG_CAMPOS = [
+  {id:'fc', nome:'Frequência cardíaca média', un:'bpm'},
+  {id:'fc_min', nome:'FC mínima', un:'bpm', semref:1},
+  {id:'fc_max', nome:'FC máxima', un:'bpm', semref:1},
+  {id:'p_ms', nome:'Duração da onda P', un:'ms'},
+  {id:'p_mv', nome:'Amplitude da onda P', un:'mV'},
+  {id:'pr', nome:'Intervalo PR', un:'ms'},
+  {id:'qrs', nome:'Duração do complexo QRS', un:'ms'},
+  {id:'r_mv', nome:'Amplitude da onda R (DII)', un:'mV'},
+  {id:'qt', nome:'Intervalo QT', un:'ms'},
+  {id:'qtc', nome:'QTc informado pelo equipamento', un:'ms', semref:1},
+  {id:'eixo_p', nome:'Eixo elétrico da onda P', un:'°'},
+  {id:'eixo_qrs', nome:'Eixo elétrico médio do QRS', un:'°'},
+  {id:'eixo_t', nome:'Eixo elétrico da onda T', un:'°', semref:1},
+];
+
+const RITMOS = [
+  ['sinusal','Ritmo sinusal'], ['arritmia_sinusal','Arritmia sinusal'], ['taqui_sinusal','Taquicardia sinusal'], ['bradi_sinusal','Bradicardia sinusal'],
+  ['marcapasso_migratorio','Ritmo sinusal com marcapasso migratório'], ['fa','Fibrilação atrial'], ['flutter','Flutter atrial'], ['tsv','Taquicardia supraventricular'],
+  ['tv','Taquicardia ventricular'], ['idioventricular','Ritmo idioventricular acelerado'], ['parada_sinusal','Ritmo sinusal com pausas/parada sinusal'],
+  ['bav2','Bloqueio AV de 2º grau'], ['bav3','Bloqueio AV de 3º grau (total)'], ['standstill','Parada atrial (standstill)'],
+];
+const RITMO_DD = {
+  taqui_sinusal: 'Taquicardia sinusal: dor, estresse/excitação, febre, hipovolemia, anemia, hipertireoidismo (gatos), insuficiência cardíaca ou fármacos simpatomiméticos.',
+  bradi_sinusal: 'Bradicardia sinusal: tônus vagal elevado, hipotermia, hipotireoidismo, hipercalemia, aumento da pressão intracraniana, sedativos/anestésicos ou doença do nó sinusal.',
+  arritmia_sinusal: 'Arritmia sinusal respiratória: achado fisiológico em cães (tônus vagal); incomum em gatos em ambiente clínico.',
+  marcapasso_migratorio: 'Marcapasso migratório: variação fisiológica associada ao tônus vagal em cães.',
+  fa: 'Fibrilação atrial: geralmente secundária a aumento atrial importante (CMD, doença valvar crônica, CMH em gatos); em cães de raças gigantes pode ser primária ("FA isolada"). Indicado ecocardiograma e controle de frequência.',
+  flutter: 'Flutter atrial: associado a aumento atrial e cardiopatia estrutural; indicado ecocardiograma.',
+  tsv: 'Taquicardia supraventricular: considerar via acessória (pré-excitação), taquicardia atrial focal ou reentrada; avaliar estabilidade hemodinâmica e ecocardiograma.',
+  tv: 'Taquicardia ventricular: arritmia potencialmente grave — considerar cardiomiopatias (CMD, CAVD do Boxer), miocardite, esplenopatias/torção, sepse, hipóxia, distúrbios eletrolíticos e trauma; avaliar necessidade de antiarrítmico.',
+  idioventricular: 'Ritmo idioventricular acelerado: frequentemente secundário a doença sistêmica (esplenopatia, DVG, trauma, sepse) e muitas vezes autolimitante.',
+  parada_sinusal: 'Pausas/parada sinusal: podem ser vagais (braquicefálicos); pausas longas ou associadas a síncope sugerem doença do nó sinusal — indicado Holter.',
+  bav2: 'BAV de 2º grau: Mobitz I (Wenckebach) frequentemente vagal; Mobitz II/alto grau sugere doença do sistema de condução — avaliar resposta à atropina e Holter.',
+  bav3: 'BAV de 3º grau: doença do sistema de condução (fibrose idiopática, endocardite, miocardite, neoplasia); geralmente indica implante de marcapasso.',
+  standstill: 'Parada atrial: considerar hipercalemia (hipoadrenocorticismo, obstrução uretral) ou miopatia atrial persistente (Springer Spaniel).',
+};
+
+/* grau do desvio: 'disc' (limítrofe) ou 'franco' */
+function grauECG(id, x, r){
+  if (!r || isNaN(x)) return '';
+  if (/^eixo/.test(id)){ const d = r.min!=null && x < r.min ? r.min - x : (r.max!=null && x > r.max ? x - r.max : 0); return d===0 ? '' : (d <= 40 ? 'disc' : 'franco'); }
+  if (r.max!=null && x > r.max) return (x - r.max) / r.max <= 0.15 ? 'disc' : 'franco';
+  if (r.min!=null && x < r.min) return (r.min - x) / r.min <= 0.15 ? 'disc' : 'franco';
+  return '';
+}
+
+/* ---------- avaliação ---------- */
+function avaliarECG(e, ctx){
+  e = e || {}; const gato = ctx.esp === 'gato';
+  const {R, porte, filhote} = refsECG(ctx);
+  const v = k => num(e[k]);
+  const out = {medidas:[], ectopia:[], achados:[], conclusao:[], dd:[], alertas:[], porte, filhote};
+  ECG_CAMPOS.forEach(c => {
+    const x = v(c.id); if (isNaN(x)) return;
+    const r = c.semref ? null : R[c.id];
+    out.medidas.push({id:c.id, label:c.nome, valor:x, un:c.un, ref:r, refTxt:r?r.txt:'', flag:flagMR(x, r)});
+  });
+  // QTc Van de Water (cães)
+  const fc = v('fc'), qt = v('qt');
+  if (!gato && !isNaN(fc) && !isNaN(qt) && fc>0){ const rr = 60000/fc; out.medidas.push({id:'qtcv', label:'QTc (Van de Water, calculado)', valor:Math.round(qt - 0.087*(rr-1000)), un:'ms', ref:null, refTxt:'informativo', flag:''}); }
+  const F = id => (out.medidas.find(m=>m.id===id)||{}).flag || '';
+  const G = id => { const m = out.medidas.find(m=>m.id===id); return m ? grauECG(id, m.valor, m.ref) : ''; };
+  const auto = (e.origem||'auto') === 'auto';
+  out.limitrofes = [];
+  const lim = (id, txt) => { if (G(id)==='disc') out.limitrofes.push(txt); };
+
+  // ritmo
+  const ritmo = e.ritmo || 'sinusal';
+  const nomeRitmo = (RITMOS.find(r=>r[0]===ritmo)||RITMOS[0])[1];
+  let frase = nomeRitmo + (isNaN(fc) ? '' : ', com frequência cardíaca média de ' + fmtNum(fc) + ' bpm');
+  if (!isNaN(fc) && R.fc){ frase += F('fc')==='H' ? ' (acima do esperado para ' + (gato?'a espécie':R.fc.txt.replace(/^.*\(|\)$/g,'')) + ')' : F('fc')==='L' ? ' (abaixo do esperado)' : ', dentro do esperado para ' + (gato?'a espécie':(filhote?'filhotes':porte==='toy'?'raças toy':porte==='gigante'?'raças gigantes':'a espécie')); }
+  out.achados.push(frase + '.');
+  if (RITMO_DD[ritmo]) out.dd.push(RITMO_DD[ritmo]);
+  if (ritmo==='sinusal' || ritmo==='arritmia_sinusal' || ritmo==='marcapasso_migratorio'){
+    if (F('fc')==='H') out.dd.push(RITMO_DD.taqui_sinusal); if (F('fc')==='L') out.dd.push(RITMO_DD.bradi_sinusal);
+  }
+  // condução
+  const pr = v('pr'), qrs = v('qrs');
+  if (!isNaN(pr)){
+    if (F('pr')==='H') { out.achados.push('Intervalo PR prolongado (' + fmtNum(pr) + ' ms), compatível com bloqueio atrioventricular de 1º grau.'); out.dd.push('BAV de 1º grau: tônus vagal, fármacos (digitálicos, betabloqueadores, bloqueadores de canal de cálcio, alfa-2 agonistas), distúrbios eletrolíticos ou doença degenerativa do sistema de condução.'); }
+    else if (F('pr')==='L') { out.achados.push('Intervalo PR curto (' + fmtNum(pr) + ' ms) — avaliar sinais de pré-excitação (onda delta).'); out.dd.push('PR curto: pré-excitação ventricular por via acessória ou taquicardia sinusal com condução acelerada.'); }
+    else out.achados.push('Condução atrioventricular preservada (PR ' + fmtNum(pr) + ' ms).');
+  }
+  if (!isNaN(qrs)){
+    if (F('qrs')==='H' && G('qrs')==='disc' && !e.bloqueio){
+      out.achados.push('Duração do QRS discretamente acima da referência (' + fmtNum(qrs) + ' ms), sem morfologia de bloqueio de ramo; achado limítrofe' + (auto ? ', possivelmente relacionado à mensuração automática' : '') + '.'); lim('qrs','QRS');
+    } else if (F('qrs')==='H' || e.bloqueio==='bre' || e.bloqueio==='brd'){
+      out.achados.push('Complexo QRS ' + (F('qrs')==='H' ? 'alargado (' + fmtNum(qrs) + ' ms)' : 'de ' + fmtNum(qrs) + ' ms') + (e.bloqueio==='bre' ? ', com morfologia de bloqueio de ramo esquerdo.' : e.bloqueio==='brd' ? ', com morfologia de bloqueio de ramo direito.' : ' — sugere sobrecarga ventricular esquerda ou distúrbio de condução intraventricular.'));
+      out.dd.push(e.bloqueio==='brd' ? 'Bloqueio de ramo direito: pode ser achado incidental em cães; também associado a sobrecarga de VD, dirofilariose, cardiopatia congênita ou trauma.' : 'QRS alargado/BRE: aumento do ventrículo esquerdo (CMD, doença valvar, CMH), fibrose do sistema de condução ou distúrbios eletrolíticos (hipercalemia).');
+    } else out.achados.push('Complexos QRS de duração normal (' + fmtNum(qrs) + ' ms), sem evidências de distúrbio de condução intraventricular.');
+  }
+  if (e.bloqueio==='haes') { out.achados.push('Padrão de hemibloqueio anterior esquerdo.'); out.dd.push(gato ? 'Hemibloqueio anterior esquerdo em gatos: fortemente associado a cardiomiopatia hipertrófica — indicado ecocardiograma.' : 'Hemibloqueio anterior esquerdo: hipertrofia ventricular esquerda, cardiomiopatia ou fibrose do sistema de condução.'); }
+  // ondas e sobrecargas
+  if (F('p_ms')==='H' && G('p_ms')==='disc') { out.achados.push('Duração da onda P discretamente acima da referência (' + fmtNum(v('p_ms')) + ' ms), de significado incerto isoladamente.'); lim('p_ms','onda P'); }
+  else if (F('p_ms')==='H') { out.achados.push('Onda P alargada (' + fmtNum(v('p_ms')) + ' ms)' + (auto ? ' na medida automática' : '') + ' — pode indicar sobrecarga atrial esquerda ("P mitrale")' + (auto ? '; recomenda-se confirmar por mensuração manual em DII' : '') + '.'); out.dd.push('Sobrecarga atrial esquerda: doença mixomatosa da valva mitral, cardiomiopatia dilatada ou hipertrófica, cardiopatias congênitas com sobrecarga de volume.'); }
+  if (F('p_mv')==='H') { out.achados.push('Onda P de amplitude aumentada (' + fmtNum(v('p_mv')) + ' mV) — sugestiva de sobrecarga atrial direita ("P pulmonale").'); out.dd.push('Sobrecarga atrial direita: doença respiratória crônica, hipertensão pulmonar, displasia tricúspide, dirofilariose.'); }
+  if (F('r_mv')==='H') { out.achados.push('Onda R de amplitude aumentada (' + fmtNum(v('r_mv')) + ' mV) em DII — sugestiva de sobrecarga ventricular esquerda' + (/greyhound|galgo|whippet/.test(norm(ctx.raca))?' (voltagens altas são esperadas em lebréis)':'') + '.'); if (!/greyhound|galgo|whippet/.test(norm(ctx.raca))) out.dd.push('Sobrecarga ventricular esquerda: doença valvar mitral, CMD, CMH (gatos), estenose subaórtica, PDA; animais magros e de tórax profundo podem ter voltagens maiores.'); }
+  // eixo
+  const ex = v('eixo_qrs');
+  if (!isNaN(ex)){
+    if (F('eixo_qrs') && G('eixo_qrs')==='disc') { out.achados.push('Eixo elétrico médio do QRS de ' + fmtNum(ex) + '°, discretamente fora da faixa de referência (' + R.eixo_qrs.txt + '), sem outros critérios de sobrecarga ou bloqueio — variação limítrofe.'); lim('eixo_qrs','eixo do QRS'); }
+    else if (F('eixo_qrs')==='L') { out.achados.push('Eixo elétrico médio do QRS desviado para a esquerda (' + fmtNum(ex) + '°).'); out.dd.push(gato ? 'Desvio do eixo para a esquerda em gatos: hemibloqueio anterior esquerdo/hipertrofia de VE — frequentemente associado à cardiomiopatia hipertrófica.' : 'Desvio de eixo para a esquerda: sobrecarga de VE ou hemibloqueio anterior esquerdo; valores limítrofes podem ocorrer em cães saudáveis, especialmente de tórax largo.'); }
+    else if (F('eixo_qrs')==='H') { out.achados.push('Eixo elétrico médio do QRS desviado para a direita (' + fmtNum(ex) + '°).'); out.dd.push('Desvio de eixo para a direita: sobrecarga de VD (hipertensão pulmonar, estenose pulmonar, dirofilariose, displasia tricúspide) ou bloqueio de ramo direito.'); }
+    else out.achados.push('Eixo elétrico médio do QRS de ' + fmtNum(ex) + '°, dentro da faixa de referência.');
+  }
+  // QT / ST / T
+  if (F('qt')==='H') { out.achados.push('Intervalo QT prolongado (' + fmtNum(qt) + ' ms).'); out.dd.push('QT prolongado: hipocalcemia, hipocalemia, hipotermia, bradicardia, fármacos (antiarrítmicos classe III, alguns antimicrobianos/antieméticos) ou lesão do SNC.'); }
+  if (F('qt')==='L') { out.achados.push('Intervalo QT encurtado (' + fmtNum(qt) + ' ms).'); out.dd.push('QT curto: hipercalcemia, hipercalemia, taquicardia ou digitálicos.'); }
+  if (e.st && e.st!=='normal') { out.achados.push(e.st==='infra' ? 'Infradesnivelamento do segmento ST.' : 'Supradesnivelamento do segmento ST.'); out.dd.push('Alteração do segmento ST: hipóxia/isquemia miocárdica, distúrbios eletrolíticos (potássio), digitálicos, pericardite/efusão ou sobrecarga ventricular.'); }
+  const et = v('eixo_t');
+  if (!isNaN(et) && (et < -45 || e.t_alterada)) out.achados.push('Variação da repolarização ventricular (eixo da onda T ' + fmtNum(et) + '°) — achado isolado e inespecífico; correlacionar com morfologia de ST/T e contexto clínico.');
+  // ectopia
+  const tot = v('total'), sve = v('sve'), ve = v('ve');
+  if (!isNaN(tot)) out.ectopia.push(['Total de complexos analisados', fmtNum(tot)]);
+  if (!isNaN(v('normais'))) out.ectopia.push(['Complexos de origem sinusal', fmtNum(v('normais'))]);
+  const pct = x => (!isNaN(tot) && tot>0) ? ' (' + (x/tot*100).toLocaleString('pt-BR',{maximumFractionDigits:2}) + '%)' : '';
+  out.ectopia.push(['Complexos supraventriculares prematuros (CSVP)', isNaN(sve)||sve===0 ? 'não registrados' : fmtNum(sve) + pct(sve)]);
+  out.ectopia.push(['Complexos ventriculares prematuros (CVP)', isNaN(ve)||ve===0 ? 'não registrados' : fmtNum(ve) + pct(ve)]);
+  const comp = [];
+  if (e.sve_pares) comp.push('pares supraventriculares'); if (e.sve_salvas) comp.push('salvas/taquicardia supraventricular paroxística');
+  if (e.ve_pares) comp.push('pares ventriculares (couplets)'); if (e.ve_salvas) comp.push('salvas/taquicardia ventricular paroxística'); if (e.ve_bigem) comp.push('bigeminismo ventricular'); if (e.ve_ront) comp.push('fenômeno R sobre T'); if (e.ve_multi) comp.push('CVPs multiformes');
+  if (comp.length) out.ectopia.push(['Complexidade', juntar(comp)]);
+  if (!isNaN(v('pausa'))) out.ectopia.push(['Maior pausa', fmtNum(v('pausa')) + ' ms']);
+  const dur = v('duracao') ? ' nos ' + fmtNum(v('duracao')) + ' segundos de registro' : '';
+  if (sve > 0) {
+    const baixa = !e.sve_pares && !e.sve_salvas;
+    out.achados.push('Identificados ' + fmtNum(sve) + ' complexo(s) supraventricular(es) prematuro(s)' + dur + pct(sve) + (baixa ? ', isolados, de baixa complexidade.' : ', com ' + juntar(comp.filter(c=>/supra/.test(c))) + '.'));
+    out.dd.push(baixa && sve/(tot||sve*1000) < 0.01 ? 'CSVP isolados e raros: podem ocorrer em animais saudáveis; em cães idosos ou com sopro, considerar aumento atrial (ecocardiograma).' : 'Ectopia supraventricular frequente/complexa: aumento atrial (doença valvar mitral, cardiomiopatias), hipertireoidismo (gatos) ou distúrbios sistêmicos — indicado ecocardiograma e, se sintomático, Holter.');
+  }
+  if (ve > 0) {
+    const complexo = e.ve_pares || e.ve_salvas || e.ve_ront || e.ve_multi;
+    out.achados.push('Identificados ' + fmtNum(ve) + ' complexo(s) ventricular(es) prematuro(s)' + dur + pct(ve) + (e.ve_morf ? ', ' + e.ve_morf : '') + (complexo ? ', com ' + juntar(comp.filter(c=>/ventric|R sobre|multi|bigem/.test(c))) + '.' : ', isolados.'));
+    out.dd.push('CVPs: cardiomiopatias (CMD, CAVD), miocardite, doença valvar avançada, causas extracardíacas (esplenopatias, DVG, sepse, trauma, hipóxia, hipocalemia/hipomagnesemia, dor) e fármacos.' + (complexo ? ' A presença de complexidade aumenta o risco — avaliar terapia antiarrítmica e Holter 24 h.' : ' Recomenda-se Holter 24 h para quantificação.'));
+  }
+  if (!(sve>0) && !(ve>0) && !isNaN(tot)) out.achados.push('Não foram registrados complexos ectópicos' + dur + '.');
+  if (auto && out.medidas.length) out.nota = 'Medidas obtidas automaticamente pelo eletrocardiógrafo. Durações automáticas podem diferir da mensuração manual em DII, na qual se baseiam os valores de referência.';
+  // alertas por raça/espécie/idade
+  ALERTAS_RACA.forEach(a => { if (a.esp===ctx.esp && a.re.test(norm(ctx.raca))) { out.alertas.push(a.txt); if (a.ve && ve>0) out.conclusao.push(a.ve); } });
+  if (filhote && !gato) out.alertas.push('Filhote: frequência cardíaca de referência mais alta (até 220 bpm).');
+  // conclusão
+  const alter = out.achados.filter(x => !/discretamente|limítrofe/.test(x) && /prolong|alargad|aumentad|desviado|bloqueio|Infra|Supra|curto|encurtado|complexidade|ventricular\(es\)|acima|abaixo/.test(x));
+  if (!alter.length && !(sve>0) && !(ve>0) && ['sinusal','arritmia_sinusal','marcapasso_migratorio'].includes(ritmo)) out.conclusao.unshift('Traçado eletrocardiográfico sem alterações de relevância clínica no período analisado.');
+  out.dd = uniq(out.dd);
+  return out;
+}
+
+/* ---------- formulário ---------- */
+function formECG(){
+  if (!st.ecg) st.ecg = {ritmo:'sinusal', imagens:[]};
+  const e = st.ecg, ctx = ctxDe(st);
+  const {R, porte, filhote} = refsECG(ctx);
+  const res = avaliarECG(e, ctx);
+  const linha = c => {
+    const r = c.semref ? null : R[c.id]; const fl = flagMR(num(e[c.id]), r);
+    return `<label class="f med"><span>${esc(c.nome)} (${c.un})</span><input data-k="ecg.${c.id}" value="${esc(e[c.id]==null?'':e[c.id])}" inputmode="decimal" class="${fl?'fl-'+fl:''}">${r?`<small>Ref.: ${esc(r.txt)}</small>`:'<small class="mut">sem referência fixa</small>'}</label>`;
+  };
+  const perfil = ctx.esp==='gato' ? 'felino' : ('canino — ' + (filhote ? 'filhote' : porte==='toy' ? 'raça toy/pequeno porte' : porte==='gigante' ? 'raça gigante' : 'adulto, porte médio/grande'));
+  return `
+  <div class="row-ctl"><span>Referências aplicadas: <b class="tag">${esc(perfil)}</b></span><span class="mut">Definidas por espécie, idade, raça e peso. O sexo não altera os intervalos (${esc(ECG_FONTES.sexo)}).</span></div>
+  ${res.alertas.length?`<div class="aviso">${res.alertas.map(esc).join('<br>')}</div>`:''}
+  <div class="sub2">Registro</div>
+  <div class="grid g4">
+    ${inp('ecg.duracao','Tempo de registro (s)',{type:'number'})}
+    ${inp('ecg.amostragem','Frequência de amostragem (Hz)',{type:'number'})}
+    ${inp('ecg.velocidade','Velocidade/sensibilidade',{ph:'25 mm/s, 10 mm/mV'})}
+    ${inp('ecg.posicao','Posicionamento',{type:'sel', opts:['Decúbito lateral direito','Estação','Decúbito esternal','Sentado']})}
+    ${inp('ecg.origem','Origem das medidas',{type:'sel', opts:[['auto','Automáticas (equipamento)'],['manual','Manuais em DII (50 mm/s)']]})}
+  </div>
+  <div class="sub2">Ritmo e condução</div>
+  <div class="grid g3">
+    ${inp('ecg.ritmo','Ritmo predominante',{type:'sel', opts:RITMOS})}
+    ${inp('ecg.bloqueio','Distúrbio de condução intraventricular',{type:'sel', opts:[['','Ausente'],['brd','Bloqueio de ramo direito'],['bre','Bloqueio de ramo esquerdo'],['haes','Hemibloqueio anterior esquerdo']]})}
+    ${inp('ecg.st','Segmento ST',{type:'sel', opts:[['normal','Sem desnivelamento'],['infra','Infradesnivelamento'],['supra','Supradesnivelamento']]})}
+  </div>
+  <div class="sub2">Parâmetros (derivação II)</div>
+  <div class="grid g4 meds">${ECG_CAMPOS.map(linha).join('')}</div>
+  <div class="sub2">Contagem e ectopia</div>
+  <div class="grid g4">
+    ${inp('ecg.total','Total de complexos',{type:'number'})}${inp('ecg.normais','Complexos normais (sinusais)',{type:'number'})}
+    ${inp('ecg.sve','Supraventriculares prematuros',{type:'number'})}${inp('ecg.ve','Ventriculares prematuros',{type:'number'})}
+    ${inp('ecg.pausa','Maior pausa (ms)',{type:'number'})}${inp('ecg.ve_morf','Morfologia dos CVP (opcional)',{ph:'ex.: positivos em DII (padrão de BRE)', cls:'s2'})}
+  </div>
+  <div class="chips sm">${inp('ecg.sve_pares','Pares supraventriculares',{type:'check'})}${inp('ecg.sve_salvas','Salvas/TSV paroxística',{type:'check'})}
+    ${inp('ecg.ve_pares','Pares ventriculares',{type:'check'})}${inp('ecg.ve_salvas','Salvas/TV paroxística',{type:'check'})}${inp('ecg.ve_bigem','Bigeminismo',{type:'check'})}${inp('ecg.ve_ront','R sobre T',{type:'check'})}${inp('ecg.ve_multi','CVPs multiformes',{type:'check'})}</div>
+  ${inp('ecg.obs','Observações do traçado',{type:'area', rows:2, ph:'Ex.: artefatos de movimento em DIII; tremor muscular'})}
+  <div class="sub2">Traçados (imagens que vão no laudo)</div>
+  <div class="ecg-drop" id="ecg-drop" tabindex="0">
+    <b>Arraste aqui</b> a imagem do traçado ou o <b>PDF do eletrocardiógrafo</b>, <b>cole com Ctrl+V</b> ou
+    <label class="btn sm ghost">escolha o arquivo<input type="file" id="ecg-file" accept="image/*,application/pdf" multiple hidden></label>
+  </div>
+  <div class="ecg-imgs">${(e.imagens||[]).map((im,i)=>`<figure><img src="${im.src}"><figcaption><input data-imgleg="${i}" value="${esc(im.legenda||'')}" placeholder="Legenda (ex.: DI, DII, DIII, aVR, aVL, aVF — 25 mm/s, 10 mm/mV)"><button class="mini" data-imgdel="${i}">remover</button></figcaption></figure>`).join('')}</div>
+  <div class="org-prev"><div class="org-prev-h">Interpretação automática</div><div class="org-txt">${res.achados.map(esc).join('<br>')||'<span class="mut">Preencha os parâmetros.</span>'}</div>
+  ${res.dd.length?`<div class="dd"><b>Considerar:</b> ${res.dd.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}</div>`;
+}
+
+/* ---------- imagens: arquivo, PDF, colar ---------- */
+function comprimirImagem(src, maxW){
+  return new Promise((ok, erro) => {
+    const img = new Image(); img.onload = () => {
+      const k = Math.min(1, (maxW||1800)/img.width); const c = document.createElement('canvas');
+      c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
+      ok(c.toDataURL('image/jpeg', 0.85));
+    }; img.onerror = () => erro(new Error('Imagem inválida.')); img.src = src;
+  });
+}
+function carregarPdfJs(){
+  if (window.pdfjsLib) return Promise.resolve();
+  return new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok(); };
+    s.onerror = () => erro(new Error('Não foi possível carregar o leitor de PDF (sem internet?).')); document.head.appendChild(s); });
+}
+async function pdfParaImagens(file){
+  await carregarPdfJs();
+  const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
+  const out = [];
+  for (let i = 1; i <= pdf.numPages; i++){
+    const pg = await pdf.getPage(i); const vp = pg.getViewport({scale: 2});
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await pg.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+    out.push({src: await comprimirImagem(c.toDataURL('image/png'), 1800), legenda: 'Traçado — ' + file.name + (pdf.numPages>1?' (pág. '+i+')':'')});
+  }
+  return out;
+}
+async function adicionarArquivosECG(files){
+  if (!st.ecg) st.ecg = {ritmo:'sinusal', imagens:[]};
+  st.ecg.imagens = st.ecg.imagens || [];
+  for (const f of files){
+    try {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)){
+        const imgs = await pdfParaImagens(f);
+        if (imgs.length > 1) { const manter = prompt(`O PDF tem ${imgs.length} páginas. Quais incluir? (ex.: 2 ou 1,2 — vazio = todas)`, String(imgs.length)); const sel = manter ? manter.split(/[,\s]+/).map(x=>parseInt(x)-1).filter(i=>imgs[i]) : imgs.map((_,i)=>i); sel.forEach(i => st.ecg.imagens.push(imgs[i])); }
+        else st.ecg.imagens.push(...imgs);
+      } else if (f.type.startsWith('image/')){
+        const src = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+        st.ecg.imagens.push({src: await comprimirImagem(src, 1800), legenda:''});
+      }
+    } catch(err){ toast('Erro ao ler ' + esc(f.name) + ': ' + esc(err.message), 'err'); }
+  }
+  rerenderModulo('ecg');
+}
+document.addEventListener('change', e => { if (e.target.id === 'ecg-file') adicionarArquivosECG([...e.target.files]); });
+document.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('#ecg-drop')) { e.preventDefault(); e.target.closest('#ecg-drop').classList.add('over'); } });
+document.addEventListener('dragleave', e => { if (e.target.closest && e.target.closest('#ecg-drop')) e.target.closest('#ecg-drop').classList.remove('over'); });
+document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('#ecg-drop'); if (!d) return; e.preventDefault(); d.classList.remove('over'); adicionarArquivosECG([...e.dataTransfer.files]); });
+document.addEventListener('paste', e => {
+  if (!st.modulos || !st.modulos.ecg) return;
+  const t = e.target; if (t && (t.tagName==='TEXTAREA' || (t.tagName==='INPUT' && t.type!=='file'))) return;
+  const files = [...(e.clipboardData||{}).items||[]].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile());
+  if (files.length){ e.preventDefault(); adicionarArquivosECG(files); toast('Imagem colada no laudo de ECG.'); }
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-imgdel]'); if (!b) return; st.ecg.imagens.splice(+b.dataset.imgdel, 1); rerenderModulo('ecg'); });
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.imgleg !== undefined) st.ecg.imagens[+e.target.dataset.imgleg].legenda = e.target.value; });
 
 /* =====================================================================
    APP — estado, eventos, Supabase, consulta, reimpressão, IA, assinatura
@@ -1935,12 +2291,12 @@ function novoEstado(){
   return {
     id:null, numero:null, assinatura:null, extraAnterior:null,
     paciente:{nome:'', resp:'', esp:'cao', raca:'', sexo:'M', castrado:false, idade_txt:'', peso:'', data:agoraLocal(), id_exame:'', microchip:'', mv_sol:'', crmv_sol:'', liberado: CFG.responsaveis[0].nome+'|'+CFG.responsaveis[0].crmv},
-    modulos:{hemo:false, bio:false, oto:false, pele:false, us:false, doppler:false, gest:false, eco:false},
+    modulos:{hemo:false, bio:false, oto:false, pele:false, us:false, doppler:false, gest:false, eco:false, ecg:false},
     lab:{modo:'5p', filhote:false, v:{}, morfologia:'Morfologia eritrocitária preservada. Pesquisa de hematozoários negativa.'},
     oto:{od:{}, oe:{}, conclusao:''}, pele:{},
     us:{aorta:'', tecnica:'', orgaos:{}, doppler:null, textos:{}},
     gest:{data_exame:new Date().toISOString().slice(0,10), porte:'pequeno', marcos:[]},
-    eco:{},
+    eco:{}, ecg:{ritmo:'sinusal', posicao:'Decúbito lateral direito', imagens:[]},
     textos:{}, textosManual:{}, textosIA:{},
   };
 }
@@ -1960,7 +2316,7 @@ function idadeMeses(txt){
 function idadeAnos(txt){ const m = idadeMeses(txt); return m==null ? null : m/12; }
 function ctxDe(s){
   const p = s.paciente; const peso = num(p.peso);
-  return {esp: p.esp==='gato'?'gato':'cao', peso: isNaN(peso)?null:peso, idade: idadeAnos(p.idade_txt), meses: idadeMeses(p.idade_txt), castrado: !!p.castrado, sexo:p.sexo,
+  return {esp: p.esp==='gato'?'gato':'cao', peso: isNaN(peso)?null:peso, idade: idadeAnos(p.idade_txt), meses: idadeMeses(p.idade_txt), raca: p.raca||'', castrado: !!p.castrado, sexo:p.sexo,
           aorta: num(s.us && s.us.aorta) || null, filhote: !!(s.lab && s.lab.filhote)};
 }
 function valorCalculado(s, id){
@@ -2010,6 +2366,21 @@ function textosAutomaticos(){
   }
   if (st.modulos.gest){ const g = avaliarGestacao(st.gest, ctx); t.gest = g.alerta.join(' '); }
   if (st.modulos.eco){ const e = avaliarEco(st.eco, ctx); t.eco = [...e.linhas, ...e.classificacao].join('\n'); }
+  if (st.modulos.ecg){
+    const g = avaliarECG(st.ecg, ctx);
+    const itens = [...g.achados, ...(st.ecg.obs ? [st.ecg.obs] : []), ...(g.nota ? [g.nota] : [])];
+    t.ecg_interp = itens.map((x,i) => (i+1) + '. ' + x).join('\n');
+    const alt = g.achados.filter(x => !/discretamente|limítrofe|isolados, de baixa complexidade/.test(x) && /prolong|alargad|aumentad|desviad|bloqueio|desnivel|curto|encurtado|prematuro|acima|abaixo|Fibrilação|Flutter|Taquicardia|Bradicardia|pausas|BAV|Parada/.test(x));
+    const csvpRaro = g.achados.find(x => /supraventricular\(es\) prematuro.*baixa complexidade/.test(x));
+    const c = [];
+    if (alt.length) c.push(...alt.map(x => x.replace(/\s*\(([^)]*ms|[^)]*mV|[^)]*°)\)/g,'')));
+    if (csvpRaro) c.push('Raros complexos supraventriculares prematuros isolados, de baixa carga e baixa complexidade.');
+    if (g.limitrofes.length) c.push('Variações discretas/limítrofes (' + juntar(g.limitrofes) + '), sem significado clínico definido isoladamente.');
+    c.push(...g.conclusao);
+    if (!alt.length && !g.conclusao.length) c.push((st.ecg.ritmo||'sinusal')==='sinusal' || st.ecg.ritmo==='arritmia_sinusal' ? 'Exame sem alterações eletrocardiográficas de relevância clínica significativa no período analisado.' : 'Ritmo descrito acima; demais parâmetros sem alterações relevantes.');
+    if (g.dd.length && alt.length) c.push('Considerar: ' + g.dd.filter(x => !/^CSVP isolados/.test(x)).map(x => x.split(':')[0]).join('; ') + '.');
+    t.ecg_concl = c.join('\n');
+  }
   return t;
 }
 function aplicarTextosAuto(forcar){
@@ -2020,7 +2391,7 @@ function aplicarTextosAuto(forcar){
 
 /* ---------------- render da tela "Novo laudo" ---------------- */
 const SECOES_FORM = {hemo:['Hemograma', formHemo], bio:['Bioquímica sérica', formBio], oto:['Citologia otológica', formOto], pele:['Citologia / parasitológico de pele', formPele],
-  us:['Ultrassonografia abdominal', formUS], doppler:['Doppler abdominal', formDoppler], gest:['Ultrassonografia gestacional', formGest], eco:['Ecocardiograma', formEco]};
+  us:['Ultrassonografia abdominal', formUS], doppler:['Doppler abdominal', formDoppler], gest:['Ultrassonografia gestacional', formGest], eco:['Ecocardiograma', formEco], ecg:['Eletrocardiograma', formECG]};
 
 function renderNovo(){
   const el = document.getElementById('view-novo');
@@ -2098,7 +2469,9 @@ function onCampo(e){
   if (k==='us.aorta'){ ['rim_e','rim_d'].forEach(id => atualizarOrgao('us.orgaos.'+id)); aplicarTextosAuto(false); return; }
   if (k.startsWith('gest.') && e.type==='change'){ rerenderModulo('gest'); aplicarTextosAuto(false); return; }
   if (k.startsWith('eco.') && e.type==='change'){ rerenderModulo('eco'); aplicarTextosAuto(false); return; }
-  if (k==='paciente.peso' || k==='paciente.idade_txt' || k==='paciente.castrado'){ if (e.type==='change'){ ['us','doppler','eco','gest','bio','hemo'].forEach(m => st.modulos[m] && rerenderModulo(m)); aplicarTextosAuto(false); } return; }
+  if (k.startsWith('ecg.') && e.type==='change'){ rerenderModulo('ecg'); aplicarTextosAuto(false); return; }
+  if (k==='paciente.raca' && e.type==='change'){ ['ecg'].forEach(m => st.modulos[m] && rerenderModulo(m)); aplicarTextosAuto(false); return; }
+  if (k==='paciente.peso' || k==='paciente.idade_txt' || k==='paciente.castrado'){ if (e.type==='change'){ ['us','doppler','eco','gest','bio','hemo','ecg'].forEach(m => st.modulos[m] && rerenderModulo(m)); aplicarTextosAuto(false); } return; }
 }
 function onClick(e){
   const b = e.target.closest('button'); if (!b) return;
@@ -2202,7 +2575,7 @@ function colunaLegada(lista){
 function tipoExame(){
   const m = st.modulos; const t = [];
   if (m.hemo) t.push('hemograma'); if (m.bio) t.push('bioquimica'); if (m.oto) t.push('citologia_otologica'); if (m.pele) t.push('citologia_pele');
-  if (m.us) t.push(m.doppler?'ultrassom_doppler':'ultrassom'); else if (m.doppler) t.push('doppler'); if (m.gest) t.push('gestacional'); if (m.eco) t.push('ecocardiograma');
+  if (m.us) t.push(m.doppler?'ultrassom_doppler':'ultrassom'); else if (m.doppler) t.push('doppler'); if (m.gest) t.push('gestacional'); if (m.eco) t.push('ecocardiograma'); if (m.ecg) t.push('eletrocardiograma');
   return t.join('+') || 'geral';
 }
 async function salvar(btn){
@@ -2259,7 +2632,7 @@ async function carregarConsulta(){
       <section class="card"><div class="grid g4">
         <label class="f"><span>Ano</span><select id="c-ano">${[0,1,2,3].map(i=>`<option>${anoAtual-i}</option>`).join('')}</select></label>
         <label class="f s2"><span>Buscar (animal, tutor, nº, raça)</span><input id="c-busca" placeholder="Digite para filtrar"></label>
-        <label class="f"><span>Tipo</span><select id="c-tipo"><option value="">Todos</option><option value="hemograma">Hemograma</option><option value="bioquimica">Bioquímica</option><option value="citologia">Citologias</option><option value="ultrassom">Ultrassom</option><option value="gestacional">Gestacional</option><option value="ecocardiograma">Ecocardiograma</option></select></label>
+        <label class="f"><span>Tipo</span><select id="c-tipo"><option value="">Todos</option><option value="hemograma">Hemograma</option><option value="bioquimica">Bioquímica</option><option value="citologia">Citologias</option><option value="ultrassom">Ultrassom</option><option value="gestacional">Gestacional</option><option value="ecocardiograma">Ecocardiograma</option><option value="eletrocardiograma">Eletrocardiograma</option></select></label>
       </div></section>
       <div id="c-stats" class="stats"></div><section class="card"><div id="c-lista"></div><div id="c-pag" class="pag"></div></section>`;
     v.querySelector('#c-ano').onchange = carregarConsulta;
@@ -2277,7 +2650,7 @@ function listar(){
   const q = (document.getElementById('c-busca').value||'').toLowerCase(), tp = document.getElementById('c-tipo').value;
   const f = CONSULTA.filter(l => (!q || [l.animal,l.responsavel,l.numero_laudo,l.raca].join(' ').toLowerCase().includes(q)) && (!tp || (l.tipo_exame||'').includes(tp)));
   const cont = k => CONSULTA.filter(l => (l.tipo_exame||'').includes(k)).length;
-  document.getElementById('c-stats').innerHTML = [['Laudos no ano', CONSULTA.length],['Hemogramas', cont('hemograma')],['Bioquímicas', cont('bioquimica')],['Citologias', cont('citologia')],['Ultrassons', cont('ultrassom')+cont('gestacional')],['Ecocardiogramas', cont('ecocardiograma')]].map(([t,n])=>`<div class="stat"><b>${n}</b><span>${t}</span></div>`).join('');
+  document.getElementById('c-stats').innerHTML = [['Laudos no ano', CONSULTA.length],['Hemogramas', cont('hemograma')],['Bioquímicas', cont('bioquimica')],['Citologias', cont('citologia')],['Ultrassons', cont('ultrassom')+cont('gestacional')],['Ecocardiogramas', cont('ecocardiograma')],['Eletrocardiogramas', cont('eletrocardiograma')]].map(([t,n])=>`<div class="stat"><b>${n}</b><span>${t}</span></div>`).join('');
   const porPag = 25, ini = PAG*porPag, pag = f.slice(ini, ini+porPag);
   const badge = t => (t||'').split('+').map(x => `<span class="bdg b-${x.split('_')[0]}">${esc(x.replace(/_/g,' '))}</span>`).join('');
   document.getElementById('c-lista').innerHTML = pag.length ? `<table class="tab-c"><thead><tr><th>Nº</th><th>Data</th><th>Animal</th><th>Tutor</th><th>Exames</th><th></th></tr></thead><tbody>${pag.map(l => `
@@ -2364,10 +2737,12 @@ function contextoIA(){
     else if (s.tipo==='orgao') L.push(`\n[US ${s.titulo}] ${s.texto}` + (s.medidas||[]).map(m => `\n  - ${m.label}: ${m.valor} ${m.un} (ref. ${m.refTxt||'—'})${m.flag?(m.flag==='H'?' ACIMA':' ABAIXO'):''}`).join(''));
     else if (s.tipo==='medidas') L.push(`\n[${s.titulo.toUpperCase()}]\n` + s.linhas.map(m => `${m.label}: ${m.valor} ${m.un} (ref. ${m.refTxt||'—'})${m.flag?(m.flag==='H'?' ACIMA':' ABAIXO'):''}`).join('\n'));
     else if (s.tipo==='gest') L.push(`\n[GESTACIONAL]\n` + s.linhas.join('\n') + '\n' + (s.alerta||[]).join('\n'));
+    else if (s.tipo==='kv') L.push(`\n[${s.titulo.toUpperCase()}]\n` + s.linhas.map(([k,v]) => k+': '+v).join('\n'));
     else if (s.tipo==='cito') L.push(`\n[${s.titulo.toUpperCase()}]\n` + JSON.stringify(s.blocos||{ger:s.ger, listas:s.listas, obs:s.obs}) + (s.conclusao?'\nConclusão do MV: '+s.conclusao:''));
   });
   const auto = textosAutomaticos();
   L.push('\n[RASCUNHO AUTOMÁTICO POR REGRAS — pode melhorar, corrigir ou descartar]\n' + JSON.stringify(auto));
+  if (st.modulos.ecg){ const g = avaliarECG(st.ecg, ctx); L.push('\n[ECG — RITMO E ALERTAS DE RAÇA/IDADE]\nRitmo: ' + st.ecg.ritmo + '; bloqueio: ' + (st.ecg.bloqueio||'ausente') + '; ST: ' + (st.ecg.st||'normal') + '\n' + g.alertas.join('\n') + (st.ecg.obs?'\nObservações: '+st.ecg.obs:'')); }
   if (st.modulos.us){ const res = avaliarUltrassom(st.us, ctx); L.push('\n[DIFERENCIAIS DA BIBLIOTECA POR ÓRGÃO]\n' + res.filter(r=>r.dd.length).map(r => r.nome+': '+r.dd.join('; ')).join('\n')); }
   return L.join('\n');
 }
@@ -2408,6 +2783,8 @@ Responda APENAS com um bloco de código JSON válido, sem texto fora dele, conte
   "us_dd": "possibilidades diagnósticas por órgão alterado, uma linha por órgão iniciando com '• ', e uma linha final de recomendação",
   "gest": "comentário gestacional",
   "eco": "achados e conclusão ecocardiográfica (estágio ACVIM quando aplicável)",
+  "ecg_interp": "interpretação do eletrocardiograma em itens numerados (ritmo, condução, eixo, ectopia, repolarização), considerando espécie, idade, porte e raça",
+  "ecg_concl": "conclusão do eletrocardiograma em frases curtas, uma por linha",
   "conclusao_geral": "conclusão integrada de todos os exames (opcional)"
 }
 Em us_orgaos use os ids: figado, vesicula, baco, rim_e, rim_d, adrenal_e, adrenal_d, bexiga, estomago, intestino, pancreas, linfonodos, prostata, testiculos, utero, ovarios, cavidade, doppler — reescreva apenas os órgãos alterados ou que mereçam melhor redação.`;
@@ -2446,7 +2823,7 @@ function colarResposta(){
   setTimeout(()=>m.querySelector('#ia-resp').focus(), 50);
 }
 function aplicarRespostaIA(j){
-  const chaves = ['obs_hemato','obs_bio','conclusao_lab','us_impressao','us_dd','gest','eco','conclusao_geral'];
+  const chaves = ['obs_hemato','obs_bio','conclusao_lab','us_impressao','us_dd','gest','eco','ecg_interp','ecg_concl','conclusao_geral'];
   let n = 0;
   chaves.forEach(k => { if (j[k] && String(j[k]).trim()) { st.textos[k] = String(j[k]).trim(); st.textosIA[k] = true; st.textosManual[k] = true; n++; } });
   if (j.us_orgaos && typeof j.us_orgaos === 'object') Object.entries(j.us_orgaos).forEach(([id, t]) => { if (t && (st.us.orgaos[id] || id==='doppler')) { st.us.textos[id] = String(t).trim(); n++; } });
