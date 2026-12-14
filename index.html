@@ -322,6 +322,8 @@ const FONTES = {
   IRIS:    'IRIS — Staging of CKD (2023)',
   ANALIS:  'Faixa do analisador hematológico (diferencial 3 partes)',
   ALMOA:   'Referência interna Almoa (mantida da versão anterior)',
+  PUP:     'Montoya Navarrete et al., BMC Vet Res 2021;17:265 — intervalos de referência de filhotes por idade',
+  IDEXXP:  'IDEXX SDMA — intervalo de referência para filhotes (cães < 1 ano)',
 };
 
 /* [min, max] — null em um dos lados = sem limite */
@@ -397,8 +399,22 @@ const LAB = {
   ],
 };
 
-/* FA de cães até 12 meses: faixa interna mantida da versão anterior (atividade óssea). */
-const FA_FILHOTE = {cao:[10,156], gato:[11,49], f:'ALMOA'};
+/* ---------- FAIXAS PEDIÁTRICAS (cães) — Montoya Navarrete et al., BMC Vet Res 2021 ----------
+   I = 4–8 semanas, II = 9–24 semanas, III = 25–52 semanas */
+const PED_CAO = {
+  I:   {rot:'4–8 semanas',   alt:[8,45],  fa:[101,394], ggt:[2,10], pt:[3.5,6.4], alb:[1.9,3.5], glob:[1.0,3.5], ureia:[12,42], creat:[0.3,0.7], glic:[47,132], col:[62,418], trig:[14,91]},
+  II:  {rot:'9–24 semanas',  alt:[15,54], fa:[111,281], ggt:[2,8],  pt:[4.0,7.1], alb:[2.1,3.7], glob:[1.0,3.9], ureia:[9,47],  creat:[0.4,1.0], glic:[49,135], col:[92,317], trig:[20,76]},
+  III: {rot:'25–52 semanas', alt:[25,60], fa:[18,179],  ggt:[2,9],  pt:[4.3,7.9], alb:[2.2,3.9], glob:[1.3,4.0], ureia:[15,56], creat:[0.3,1.6], glic:[43,131], col:[97,272], trig:[12,73]},
+};
+function faixaEtaria(ctx){
+  const m = ctx && ctx.meses; if (m==null || isNaN(m)) return null;
+  if (m >= 12) return null;
+  if (ctx.esp === 'gato') return {cod:'F', rot:'filhote (< 12 meses)'};
+  const sem = m * 30.44 / 7;
+  if (sem <= 8) return {cod:'I', rot: PED_CAO.I.rot + (sem < 4 ? ' (abaixo de 4 semanas: sem intervalo específico)' : '')};
+  if (sem <= 24) return {cod:'II', rot: PED_CAO.II.rot};
+  return {cod:'III', rot: PED_CAO.III.rot};
+}
 
 /* ---------- Referências da VERSÃO ANTERIOR (laudos emitidos antes da v2) ----------
    Usadas apenas para reimprimir laudos antigos, que não guardavam referência. */
@@ -445,7 +461,11 @@ function refAtual(p, esp, ctx){
   const ov = REF_OVERRIDES[p.id];
   let r = (ov && ov[key]) ? ov[key] : p[key];
   let fonte = (ov && ov.f) ? ov.f : (FONTES[p.f] || p.f);
-  if (p.faIdade && ctx && ctx.filhote && key==='cao') { r = FA_FILHOTE.cao; fonte = FONTES.ALMOA + ' — filhotes até 12 meses'; }
+  const fx = faixaEtaria(ctx);
+  if (fx){
+    if (key==='cao' && PED_CAO[fx.cod] && PED_CAO[fx.cod][p.id]) { r = PED_CAO[fx.cod][p.id]; fonte = FONTES.PUP + ' (' + PED_CAO[fx.cod].rot + ')'; }
+    else if (p.id==='sdma' && key==='cao') { r = [0,16]; fonte = FONTES.IDEXXP; }
+  }
   return {min:r[0], max:r[1], fonte};
 }
 function num(v){
@@ -1230,6 +1250,19 @@ function avaliarEco(e, ctx){
   return out;
 }
 
+/* ---------- notas pediátricas (sem intervalo específico publicado) ---------- */
+function notaPediatrica(ctx, tipo){
+  const m = ctx.meses; if (m==null || m >= 12) return '';
+  if (tipo==='hemo'){
+    if (m < 4) return 'Paciente com menos de 4 meses: hematócrito, hemoglobina e eritrócitos são fisiologicamente mais baixos e os linfócitos mais altos que nos adultos; as faixas exibidas são de adultos (Cornell AHDC; Brenten et al., Vet Rec Open 2016).';
+    if (m < 6) return 'Paciente em crescimento (< 6 meses): eritrograma pode estar discretamente abaixo das faixas de adultos exibidas.';
+    return '';
+  }
+  if (tipo==='bio' && ctx.esp==='gato') return 'Gato em crescimento: fósforo e fosfatase alcalina fisiologicamente mais elevados até cerca de 1 ano; cálcio mais alto e albumina/proteínas mais baixas antes de 8 semanas (Levy et al. 2006; Cornell AHDC). Faixas exibidas são de adultos.';
+  if (tipo==='bio') return 'Fósforo e cálcio de filhotes são fisiologicamente mais elevados que as faixas de adultos exibidas (Cornell AHDC).';
+  return '';
+}
+
 /* ---------- LABORATÓRIO: interpretação por regras ---------- */
 function interpretarLab(vals, esp, ctx){
   // vals: {id: valorNum}, refs via refAtual
@@ -1246,6 +1279,7 @@ function interpretarLab(vals, esp, ctx){
     let ret = '';
     if (has('ret_a')) ret = (vals.ret_a > (gato?60:80)) ? ', regenerativa (reticulocitose)' : ', sem evidência de regeneração (reticulócitos dentro do intervalo)';
     H.push(cls + ret + '.');
+    if (ctx && ctx.meses!=null && ctx.meses < 4) H.push('Em filhotes com menos de 4 meses, valores eritrocitários abaixo das faixas de adultos podem ser fisiológicos — interpretar com cautela.');
     if (vcm==='L' && chcm!=='H') H.push('Microcitose sugere deficiência de ferro (perda sanguínea crônica) ou desvio portossistêmico; Akitas e Shibas podem ter microcitose fisiológica.');
     if (!has('ret_a')) H.push('Recomenda-se contagem de reticulócitos para classificar a resposta medular.');
   }
@@ -1328,7 +1362,7 @@ const GRUPOS = {
 function construirSnapshot(st){
   const esp = st.paciente.esp === 'gato' ? 'gato' : 'cao';
   const ctx = ctxDe(st);
-  const S = {versao:2, especie:esp, secoes:[], fontes:[]};
+  const S = {versao:2, especie:esp, secoes:[], fontes:[], faixa:(faixaEtaria(ctx)||{}).rot||''};
   const fonteIdx = f => { if (!f) return null; let i = S.fontes.indexOf(f); if (i<0){ S.fontes.push(f); i = S.fontes.length-1; } return i+1; };
   const tabela = (key, grupo, titulo, lista, ids) => {
     const linhas = [];
@@ -1354,6 +1388,8 @@ function construirSnapshot(st){
     tabela('bio','bio','Bioquímica sérica', LAB.bioquimica);
     texto('bio_obs','bio','Observações bioquímicas', st.textos.obs_bio);
   }
+  if (st.modulos.hemo){ const n = notaPediatrica(ctx,'hemo'); if (n) texto('hemo_ped','hemo','Nota — referências por idade', n); }
+  if (st.modulos.bio){ const n = notaPediatrica(ctx,'bio'); if (n) texto('bio_ped','bio','Nota — referências por idade', n); }
   if ((st.modulos.hemo || st.modulos.bio)) texto('lab_concl','lab','Interpretação', st.textos.conclusao_lab);
   if (st.modulos.oto && st.oto){ const c = citoOtoSecao(st.oto); if (c) S.secoes.push({key:'oto', grupo:'oto', titulo:'Citologia otológica', tipo:'cito', ...c}); }
   if (st.modulos.pele && st.pele){ const c = citoPeleSecao(st.pele); if (c) S.secoes.push({key:'pele', grupo:'pele', titulo:'Citologia / parasitológico de pele', tipo:'cito', ...c}); }
@@ -1485,7 +1521,7 @@ function renderLaudo(meta, S, opts){
       });
       html += `</tbody></table></div>`;
     } else if (s.tipo === 'tabela'){
-      html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div><table class="lg-tab"><thead><tr><th>Parâmetro</th><th class="c">Resultado</th><th>Unidade</th><th>Referência${S.especie==='gato'?' (felinos)':' (caninos)'}</th><th class="nopr-sm"></th></tr></thead><tbody>`;
+      html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div><table class="lg-tab"><thead><tr><th>Parâmetro</th><th class="c">Resultado</th><th>Unidade</th><th>Referência${S.especie==='gato'?' (felinos':' (caninos'}${S.faixa && s.grupo==='bio'?', '+esc(S.faixa):''})</th><th class="nopr-sm"></th></tr></thead><tbody>`;
       s.linhas.forEach(l => {
         if (l.fn) usadas.add(l.fn);
         const seta = l.flag==='H'?' ▲':(l.flag==='L'?' ▼':'');
@@ -1652,7 +1688,7 @@ function linhaLab(p){
     <div class="lr-f">${fl?`<b class="fl ${fl}">${fl==='H'?'▲ alto':'▼ baixo'}</b>`:''}</div>
   </div>`;
 }
-function blocoLab(titulo, lista){ return `<div class="sub">${titulo}</div><div class="lh"><div>Parâmetro</div><div>Resultado</div><div>Unid.</div><div>Referência (${st.paciente.esp==='gato'?'felina':'canina'})</div><div></div></div>${lista.map(linhaLab).join('')}`; }
+function blocoLab(titulo, lista){ const fx = faixaEtaria(ctxDe(st)); return `<div class="sub">${titulo}</div><div class="lh"><div>Parâmetro</div><div>Resultado</div><div>Unid.</div><div>Referência (${st.paciente.esp==='gato'?'felina':'canina'}${fx?', '+esc(fx.rot):''})</div><div></div></div>${lista.map(linhaLab).join('')}`; }
 
 function formHemo(){
   return `
@@ -1661,19 +1697,24 @@ function formHemo(){
     <div class="seg" data-seg="lab.modo"><button class="${st.lab.modo!=='3p'?'on':''}" data-v="5p">5 partes (manual/completo)</button><button class="${st.lab.modo==='3p'?'on':''}" data-v="3p">3 partes (LYM/MID/GRA)</button></div>
     <span class="mut">Os absolutos são calculados automaticamente a partir do % e dos leucócitos totais quando deixados em branco.</span>
   </div>
+  ${avisoIdade('hemo')}
   ${blocoLab('Eritrograma', LAB.serie_vermelha)}
   ${blocoLab('Leucograma', st.lab.modo==='3p'?LAB.serie_branca_3p:LAB.serie_branca_5p)}
   ${blocoLab('Plaquetograma', LAB.plaquetas)}
   ${inp('lab.morfologia','Morfologia / esfregaço (texto livre)',{type:'area', rows:2, ph:'Ex.: Morfologia eritrocitária preservada. Pesquisa de hematozoários negativa.'})}`;
 }
+function avisoIdade(tipo){
+  const ctx = ctxDe(st), fx = faixaEtaria(ctx);
+  if (ctx.meses==null) return `<div class="row-ctl"><span class="mut">⚠ Informe a <b>idade</b> do paciente (ex.: "3 meses", "10 semanas", "2 anos") para aplicar automaticamente as faixas de filhote.</span></div>`;
+  if (!fx) return `<div class="row-ctl"><span class="mut">Faixa etária: <b>adulto</b> — referências de adultos.</span></div>`;
+  const nota = notaPediatrica(ctx, tipo);
+  return `<div class="row-ctl"><span>Faixa etária aplicada automaticamente: <b class="tag">${esc(fx.rot)}</b></span>${nota?`<span class="mut">${esc(nota)}</span>`:''}</div>`;
+}
 function formBio(){
-  return `
-  <div class="row-ctl"><span>FA — faixa etária (cães):</span>
-    <div class="seg" data-seg="lab.filhote"><button class="${!st.lab.filhote?'on':''}" data-v="">Adulto</button><button class="${st.lab.filhote?'on':''}" data-v="1">Até 12 meses</button></div>
-    <span class="mut">Globulinas e A/G são calculadas a partir de proteínas totais e albumina.</span></div>
+  return `${avisoIdade('bio')}
+  <div class="row-ctl"><span class="mut">Globulinas e A/G são calculadas a partir de proteínas totais e albumina.</span></div>
   ${blocoLab('Perfil bioquímico', LAB.bioquimica)}`;
 }
-
 /* ---------------- Citologias ---------------- */
 const OP = {
   grau5:['','Ausente','Rara (+)','Moderada (++)','Abundante (+++)','Muito abundante (++++)'],
@@ -1905,16 +1946,21 @@ function novoEstado(){
 }
 let st = novoEstado();
 
-function idadeAnos(txt){
+function idadeMeses(txt){
   if (!txt) return null; const s = String(txt).toLowerCase().replace(',', '.');
-  const a = s.match(/(\d+(?:\.\d+)?)\s*a/); const m = s.match(/(\d+)\s*m/);
-  let v = 0; if (a) v += parseFloat(a[1]); if (m) v += parseInt(m[1])/12;
-  if (!a && !m) { const n = parseFloat(s); return isNaN(n)?null:n; }
-  return v;
+  let m = 0, achou = false;
+  const g = (re, f) => { const x = s.match(re); if (x) { m += parseFloat(x[1]) * f; achou = true; } };
+  g(/(\d+(?:\.\d+)?)\s*a(?:no|nos|\b)/, 12);
+  g(/(\d+(?:\.\d+)?)\s*m(?:es|eses|\b)/, 1);
+  g(/(\d+(?:\.\d+)?)\s*s(?:em|emana|emanas|\b)/, 7/30.44);
+  g(/(\d+(?:\.\d+)?)\s*d(?:ia|ias|\b)/, 1/30.44);
+  if (!achou) { const n = parseFloat(s); return isNaN(n) ? null : n*12; }
+  return m;
 }
+function idadeAnos(txt){ const m = idadeMeses(txt); return m==null ? null : m/12; }
 function ctxDe(s){
   const p = s.paciente; const peso = num(p.peso);
-  return {esp: p.esp==='gato'?'gato':'cao', peso: isNaN(peso)?null:peso, idade: idadeAnos(p.idade_txt), castrado: !!p.castrado, sexo:p.sexo,
+  return {esp: p.esp==='gato'?'gato':'cao', peso: isNaN(peso)?null:peso, idade: idadeAnos(p.idade_txt), meses: idadeMeses(p.idade_txt), castrado: !!p.castrado, sexo:p.sexo,
           aorta: num(s.us && s.us.aorta) || null, filhote: !!(s.lab && s.lab.filhote)};
 }
 function valorCalculado(s, id){
@@ -1991,8 +2037,17 @@ function renderNovo(){
   aplicarTextosAuto(false);
 }
 function rerenderModulo(k){
-  const body = document.querySelector(`[data-mod-body="${k}"]`); if (!body) return;
-  const y = window.scrollY; body.innerHTML = SECOES_FORM[k][1](); window.scrollTo(0,y);
+  // adia para depois do clique/foco, e devolve o cursor ao mesmo campo
+  setTimeout(() => {
+    const body = document.querySelector(`[data-mod-body="${k}"]`); if (!body) return;
+    const a = document.activeElement; const key = a && a.dataset ? a.dataset.k : null;
+    const sel = (a && typeof a.selectionStart === 'number') ? [a.selectionStart, a.selectionEnd] : null;
+    const y = window.scrollY; body.innerHTML = SECOES_FORM[k][1](); window.scrollTo(0,y);
+    if (key && body.contains(document.querySelector(`[data-k="${key}"]`)) === true || (key && !document.body.contains(a))){
+      const n = document.querySelector(`[data-k="${key}"]`);
+      if (n){ n.focus({preventScroll:true}); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch(e){} }
+    }
+  }, 0);
 }
 function atualizarOrgao(base){
   // base = us.orgaos.<id> ou us.doppler
@@ -2043,7 +2098,7 @@ function onCampo(e){
   if (k==='us.aorta'){ ['rim_e','rim_d'].forEach(id => atualizarOrgao('us.orgaos.'+id)); aplicarTextosAuto(false); return; }
   if (k.startsWith('gest.') && e.type==='change'){ rerenderModulo('gest'); aplicarTextosAuto(false); return; }
   if (k.startsWith('eco.') && e.type==='change'){ rerenderModulo('eco'); aplicarTextosAuto(false); return; }
-  if (k==='paciente.peso' || k==='paciente.idade_txt' || k==='paciente.castrado'){ if (e.type==='change'){ ['us','doppler','eco','gest','bio'].forEach(m => st.modulos[m] && rerenderModulo(m)); aplicarTextosAuto(false); } return; }
+  if (k==='paciente.peso' || k==='paciente.idade_txt' || k==='paciente.castrado'){ if (e.type==='change'){ ['us','doppler','eco','gest','bio','hemo'].forEach(m => st.modulos[m] && rerenderModulo(m)); aplicarTextosAuto(false); } return; }
 }
 function onClick(e){
   const b = e.target.closest('button'); if (!b) return;
