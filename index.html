@@ -274,6 +274,10 @@ a.btn{text-decoration:none}
 .lg-fig img{width:100%;display:block;border:1px solid #cfd8e6;border-radius:4px}
 .lg-fig figcaption{font-size:7.6pt;color:#6b7486;text-align:center;margin-top:2px}
 .lg-imgs .lg-sec-t{break-after:avoid}
+.ecg-imp,.ecg-comp{border:1px solid var(--borda);border-radius:10px;padding:8px 12px;margin:8px 0;background:#fff}
+.ecg-imp summary,.ecg-comp summary{cursor:pointer;font-weight:600;color:var(--azul);font-size:13px}
+.ecg-imp textarea{width:100%;margin:8px 0;border:1px solid var(--borda);border-radius:8px;padding:8px;font:12.5px/1.4 ui-monospace,Consolas,monospace}
+.ecg-comp .grid{margin-top:10px}
 
 </style>
 </head>
@@ -2009,21 +2013,69 @@ function refsECG(ctx){
   return {R, porte, filhote};
 }
 
+/* mesma ordem e nomes da saída do eletrocardiógrafo */
 const ECG_CAMPOS = [
-  {id:'fc', nome:'Frequência cardíaca média', un:'bpm'},
-  {id:'fc_min', nome:'FC mínima', un:'bpm', semref:1},
-  {id:'fc_max', nome:'FC máxima', un:'bpm', semref:1},
-  {id:'p_ms', nome:'Duração da onda P', un:'ms'},
-  {id:'p_mv', nome:'Amplitude da onda P', un:'mV'},
-  {id:'pr', nome:'Intervalo PR', un:'ms'},
-  {id:'qrs', nome:'Duração do complexo QRS', un:'ms'},
-  {id:'r_mv', nome:'Amplitude da onda R (DII)', un:'mV'},
-  {id:'qt', nome:'Intervalo QT', un:'ms'},
-  {id:'qtc', nome:'QTc informado pelo equipamento', un:'ms', semref:1},
-  {id:'eixo_p', nome:'Eixo elétrico da onda P', un:'°'},
-  {id:'eixo_qrs', nome:'Eixo elétrico médio do QRS', un:'°'},
-  {id:'eixo_t', nome:'Eixo elétrico da onda T', un:'°', semref:1},
+  {id:'fc', nome:'Frequência cardíaca (HR)', un:'bpm'},
+  {id:'p_ms', nome:'Duração da onda P (P Interval)', un:'ms'},
+  {id:'qrs', nome:'Duração do QRS (QRS Interval)', un:'ms'},
+  {id:'t_ms', nome:'Duração da onda T (T Interval)', un:'ms', semref:1},
+  {id:'pr', nome:'Intervalo PR (PR Interval)', un:'ms'},
+  {id:'qt', nome:'Intervalo QT (QT Interval)', un:'ms'},
+  {id:'qtc', nome:'QTc (QTc Interval)', un:'ms', semref:1},
+  {id:'eixo_p', nome:'Eixo da onda P (P Axis)', un:'°'},
+  {id:'eixo_qrs', nome:'Eixo do QRS (QRS Axis)', un:'°'},
+  {id:'eixo_t', nome:'Eixo da onda T (T Axis)', un:'°', semref:1},
+  {id:'rv5sv1', nome:'RV5/SV1', un:'mV', semref:1, comp:1},
+  {id:'rv5sv1s', nome:'RV5+SV1', un:'mV', semref:1, comp:1},
+  {id:'p_mv', nome:'Amplitude da onda P (DII)', un:'mV', comp:1},
+  {id:'r_mv', nome:'Amplitude da onda R (DII)', un:'mV', comp:1},
 ];
+
+/* ---------- importação do texto do eletrocardiógrafo (inglês) ou de laudo (português) ---------- */
+const NUMRE = '([+\\-−]?\\s*\\d+(?:[.,]\\d+)?)';
+const ECG_IMPORT = [
+  ['amostragem', ['frequency(?!\\s*card)', 'frequ[êe]ncia de amostragem']],
+  ['duracao', ['sample time', 'tempo de registro']],
+  ['fc', ['\\bHR', 'frequ[êe]ncia card[íi]aca(?: m[ée]dia)?']],
+  ['p_ms', ['\\bP interval', 'dura[çc][ãa]o da onda P']],
+  ['qrs', ['QRS interval', 'dura[çc][ãa]o do complexo QRS']],
+  ['t_ms', ['\\bT interval', 'dura[çc][ãa]o da onda T']],
+  ['pr', ['PR interval', 'intervalo PR']],
+  ['qtc', ['QTc interval', '\\bQTc']],
+  ['qt', ['QT interval', 'intervalo QT(?!c)']],
+  ['eixo_p', ['\\bP axis', 'eixo el[ée]trico da onda P']],
+  ['eixo_qrs', ['QRS axis', 'eixo el[ée]trico (?:m[ée]dio )?do QRS']],
+  ['eixo_t', ['\\bT axis', 'eixo el[ée]trico da onda T']],
+  ['rv5sv1', ['RV5\\/SV1']],
+  ['rv5sv1s', ['RV5\\+SV1']],
+  ['total', ['total beats', 'total de complexos(?: registrados)?']],
+  ['normais', ['normal beats', 'complexos normais']],
+  ['sve', ['\\bSVE\\b(?! \\()', 'supraventriculares \\(SVE\\)']],
+  ['ve', ['\\bVE\\b(?! \\()', 'ventriculares \\(VE\\)']],
+];
+function importarTextoECG(txt){
+  const t = String(txt||'').replace(/\s+/g,' ');
+  const achados = {};
+  ECG_IMPORT.forEach(([k, rotulos]) => {
+    for (const r of rotulos){
+      const m = t.match(new RegExp(r + '\\s*[:=]?\\s*' + NUMRE, 'i'));
+      if (m) { achados[k] = m[1].replace(/\s/g,'').replace('−','-').replace(/^\+/,'').replace(',', '.'); break; }
+    }
+  });
+  if (/ventriculares[^:]*:\s*n[ãa]o registrad/i.test(t)) achados.ve = '0';
+  if (/supraventriculares[^:]*:\s*n[ãa]o registrad/i.test(t)) achados.sve = '0';
+  const pr = t.match(/Prompt:\s*(.*?)(?:Captura eletr|Doctor|$)/i);
+  if (pr) { const sug = pr[1].replace(/Total Beats[^.]*\.\s*/i,'').trim(); if (sug) achados.sugestao = sug; }
+  return achados;
+}
+function aplicarImportECG(achados, origem){
+  const n = Object.keys(achados).filter(k=>k!=='sugestao').length;
+  if (!n) { if (origem==='colar') toast('Não encontrei parâmetros no texto colado.', 'err'); return 0; }
+  Object.assign(st.ecg, achados);
+  rerenderModulo('ecg'); aplicarTextosAuto(false);
+  toast(n + ' parâmetro(s) importado(s) ' + (origem==='pdf'?'do PDF':'do texto') + '. Confira os valores.', 'ok');
+  return n;
+}
 
 const RITMOS = [
   ['sinusal','Ritmo sinusal'], ['arritmia_sinusal','Arritmia sinusal'], ['taqui_sinusal','Taquicardia sinusal'], ['bradi_sinusal','Bradicardia sinusal'],
@@ -2072,7 +2124,7 @@ function avaliarECG(e, ctx){
   if (!gato && !isNaN(fc) && !isNaN(qt) && fc>0){ const rr = 60000/fc; out.medidas.push({id:'qtcv', label:'QTc (Van de Water, calculado)', valor:Math.round(qt - 0.087*(rr-1000)), un:'ms', ref:null, refTxt:'informativo', flag:''}); }
   const F = id => (out.medidas.find(m=>m.id===id)||{}).flag || '';
   const G = id => { const m = out.medidas.find(m=>m.id===id); return m ? grauECG(id, m.valor, m.ref) : ''; };
-  const auto = (e.origem||'auto') === 'auto';
+  const auto = e.origem === 'auto';
   out.limitrofes = [];
   const lim = (id, txt) => { if (G(id)==='disc') out.limitrofes.push(txt); };
 
@@ -2136,8 +2188,10 @@ function avaliarECG(e, ctx){
   const dur = v('duracao') ? ' nos ' + fmtNum(v('duracao')) + ' segundos de registro' : '';
   if (sve > 0) {
     const baixa = !e.sve_pares && !e.sve_salvas;
-    out.achados.push('Identificados ' + fmtNum(sve) + ' complexo(s) supraventricular(es) prematuro(s)' + dur + pct(sve) + (baixa ? ', isolados, de baixa complexidade.' : ', com ' + juntar(comp.filter(c=>/supra/.test(c))) + '.'));
-    out.dd.push(baixa && sve/(tot||sve*1000) < 0.01 ? 'CSVP isolados e raros: podem ocorrer em animais saudáveis; em cães idosos ou com sopro, considerar aumento atrial (ecocardiograma).' : 'Ectopia supraventricular frequente/complexa: aumento atrial (doença valvar mitral, cardiomiopatias), hipertireoidismo (gatos) ou distúrbios sistêmicos — indicado ecocardiograma e, se sintomático, Holter.');
+    const carga = sve/(tot||sve*1000);
+    out.cargaSVE = carga;
+    out.achados.push('Identificados ' + fmtNum(sve) + ' complexo(s) supraventricular(es) prematuro(s)' + dur + pct(sve) + (baixa ? (carga < 0.01 ? ', isolados, de baixa carga e baixa complexidade.' : ', isolados, porém em carga não desprezível para o período avaliado.') : ', com ' + juntar(comp.filter(c=>/supra/.test(c))) + '.'));
+    out.dd.push(baixa && carga < 0.01 ? 'CSVP isolados e raros: podem ocorrer em animais saudáveis; em cães idosos ou com sopro, considerar aumento atrial (ecocardiograma).' : 'Ectopia supraventricular frequente/complexa: aumento atrial (doença valvar mitral, cardiomiopatias), hipertireoidismo (gatos) ou distúrbios sistêmicos — indicado ecocardiograma e, se sintomático, Holter.');
   }
   if (ve > 0) {
     const complexo = e.ve_pares || e.ve_salvas || e.ve_ront || e.ve_multi;
@@ -2145,7 +2199,7 @@ function avaliarECG(e, ctx){
     out.dd.push('CVPs: cardiomiopatias (CMD, CAVD), miocardite, doença valvar avançada, causas extracardíacas (esplenopatias, DVG, sepse, trauma, hipóxia, hipocalemia/hipomagnesemia, dor) e fármacos.' + (complexo ? ' A presença de complexidade aumenta o risco — avaliar terapia antiarrítmica e Holter 24 h.' : ' Recomenda-se Holter 24 h para quantificação.'));
   }
   if (!(sve>0) && !(ve>0) && !isNaN(tot)) out.achados.push('Não foram registrados complexos ectópicos' + dur + '.');
-  if (auto && out.medidas.length) out.nota = 'Medidas obtidas automaticamente pelo eletrocardiógrafo. Durações automáticas podem diferir da mensuração manual em DII, na qual se baseiam os valores de referência.';
+  if (out.medidas.length) out.nota = auto ? 'Medidas obtidas automaticamente pelo eletrocardiógrafo, sem revisão manual; durações automáticas podem diferir da mensuração manual, base dos valores de referência.' : 'Medidas obtidas com marcação manual do início e do fim das ondas P, T e do complexo QRS sobre o traçado.';
   // alertas por raça/espécie/idade
   ALERTAS_RACA.forEach(a => { if (a.esp===ctx.esp && a.re.test(norm(ctx.raca))) { out.alertas.push(a.txt); if (a.ve && ve>0) out.conclusao.push(a.ve); } });
   if (filhote && !gato) out.alertas.push('Filhote: frequência cardíaca de referência mais alta (até 220 bpm).');
@@ -2176,7 +2230,7 @@ function formECG(){
     ${inp('ecg.amostragem','Frequência de amostragem (Hz)',{type:'number'})}
     ${inp('ecg.velocidade','Velocidade/sensibilidade',{ph:'25 mm/s, 10 mm/mV'})}
     ${inp('ecg.posicao','Posicionamento',{type:'sel', opts:['Decúbito lateral direito','Estação','Decúbito esternal','Sentado']})}
-    ${inp('ecg.origem','Origem das medidas',{type:'sel', opts:[['auto','Automáticas (equipamento)'],['manual','Manuais em DII (50 mm/s)']]})}
+    ${inp('ecg.origem','Origem das medidas',{type:'sel', opts:[['manual','Ajustadas manualmente no traçado'],['auto','Automáticas, sem revisão']]})}
   </div>
   <div class="sub2">Ritmo e condução</div>
   <div class="grid g3">
@@ -2184,8 +2238,14 @@ function formECG(){
     ${inp('ecg.bloqueio','Distúrbio de condução intraventricular',{type:'sel', opts:[['','Ausente'],['brd','Bloqueio de ramo direito'],['bre','Bloqueio de ramo esquerdo'],['haes','Hemibloqueio anterior esquerdo']]})}
     ${inp('ecg.st','Segmento ST',{type:'sel', opts:[['normal','Sem desnivelamento'],['infra','Infradesnivelamento'],['supra','Supradesnivelamento']]})}
   </div>
-  <div class="sub2">Parâmetros (derivação II)</div>
-  <div class="grid g4 meds">${ECG_CAMPOS.map(linha).join('')}</div>
+  <div class="sub2">Parâmetros eletrocardiográficos</div>
+  <details class="ecg-imp"><summary>📋 Colar parâmetros do eletrocardiógrafo</summary>
+    <textarea id="ecg-colar" rows="5" placeholder="Cole o texto da tela/PDF do aparelho (HR: 123bpm, P Interval: 37ms, QRS Interval: 49ms, ... Total Beats 350, Normal Beats 337, SVE 11, VE 2)"></textarea>
+    <button class="btn sm" id="ecg-colar-ok">Preencher campos</button> <span class="mut">Ao enviar o PDF do aparelho abaixo, os parâmetros também são lidos automaticamente.</span></details>
+  <div class="grid g4 meds">${ECG_CAMPOS.filter(c=>!c.comp).map(linha).join('')}</div>
+  <details class="ecg-comp" ${ECG_CAMPOS.some(c=>c.comp && e[c.id])?'open':''}><summary>Medidas complementares (precordiais e amplitudes — opcionais)</summary>
+  <div class="grid g4 meds">${ECG_CAMPOS.filter(c=>c.comp).map(linha).join('')}</div></details>
+  ${inp('ecg.sugestao','Interpretação automática do equipamento (não sai no laudo; serve de apoio)',{type:'area', rows:2, ph:'Ex.: right atrium Hypertrophy; Cardiac electric axis normal; Abnormal T wave'})}
   <div class="sub2">Contagem e ectopia</div>
   <div class="grid g4">
     ${inp('ecg.total','Total de complexos',{type:'number'})}${inp('ecg.normais','Complexos normais (sinusais)',{type:'number'})}
@@ -2226,6 +2286,13 @@ async function pdfParaImagens(file){
   await carregarPdfJs();
   const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
   const out = [];
+  try {
+    let txt = '';
+    for (let i = 1; i <= pdf.numPages; i++){ const tc = await (await pdf.getPage(i)).getTextContent(); txt += ' ' + tc.items.map(x => x.str).join(' '); }
+    const ach = importarTextoECG(txt);
+    const n = Object.keys(ach).filter(k=>k!=='sugestao').length;
+    if (n >= 3 && confirm('Encontrei ' + n + ' parâmetros no PDF (HR, P, QRS, PR, QT, eixos, contagens). Preencher os campos automaticamente?')) aplicarImportECG(ach, 'pdf');
+  } catch(e){ console.warn('PDF sem texto legível', e); }
   for (let i = 1; i <= pdf.numPages; i++){
     const pg = await pdf.getPage(i); const vp = pg.getViewport({scale: 2});
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
@@ -2264,6 +2331,8 @@ document.addEventListener('paste', e => {
 document.addEventListener('click', e => { const b = e.target.closest('[data-imgdel]'); if (!b) return; st.ecg.imagens.splice(+b.dataset.imgdel, 1); rerenderModulo('ecg'); });
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.imgleg !== undefined) st.ecg.imagens[+e.target.dataset.imgleg].legenda = e.target.value; });
 
+document.addEventListener('click', e => { if (e.target.id === 'ecg-colar-ok') aplicarImportECG(importarTextoECG(document.getElementById('ecg-colar').value), 'colar'); });
+
 /* =====================================================================
    APP — estado, eventos, Supabase, consulta, reimpressão, IA, assinatura
    ===================================================================== */
@@ -2296,7 +2365,7 @@ function novoEstado(){
     oto:{od:{}, oe:{}, conclusao:''}, pele:{},
     us:{aorta:'', tecnica:'', orgaos:{}, doppler:null, textos:{}},
     gest:{data_exame:new Date().toISOString().slice(0,10), porte:'pequeno', marcos:[]},
-    eco:{}, ecg:{ritmo:'sinusal', posicao:'Decúbito lateral direito', imagens:[]},
+    eco:{}, ecg:{ritmo:'sinusal', posicao:'Decúbito lateral direito', origem:'manual', imagens:[]},
     textos:{}, textosManual:{}, textosIA:{},
   };
 }
@@ -2370,8 +2439,8 @@ function textosAutomaticos(){
     const g = avaliarECG(st.ecg, ctx);
     const itens = [...g.achados, ...(st.ecg.obs ? [st.ecg.obs] : []), ...(g.nota ? [g.nota] : [])];
     t.ecg_interp = itens.map((x,i) => (i+1) + '. ' + x).join('\n');
-    const alt = g.achados.filter(x => !/discretamente|limítrofe|isolados, de baixa complexidade/.test(x) && /prolong|alargad|aumentad|desviad|bloqueio|desnivel|curto|encurtado|prematuro|acima|abaixo|Fibrilação|Flutter|Taquicardia|Bradicardia|pausas|BAV|Parada/.test(x));
-    const csvpRaro = g.achados.find(x => /supraventricular\(es\) prematuro.*baixa complexidade/.test(x));
+    const alt = g.achados.filter(x => !/discretamente|limítrofe|baixa carga e baixa complexidade|marcação manual|automaticamente/.test(x) && /prolong|alargad|aumentad|desviad|bloqueio|desnivel|curto|encurtado|prematuro|acima|abaixo|Fibrilação|Flutter|Taquicardia|Bradicardia|pausas|BAV|Parada/.test(x));
+    const csvpRaro = g.achados.find(x => /supraventricular\(es\) prematuro.*baixa carga e baixa complexidade/.test(x));
     const c = [];
     if (alt.length) c.push(...alt.map(x => x.replace(/\s*\(([^)]*ms|[^)]*mV|[^)]*°)\)/g,'')));
     if (csvpRaro) c.push('Raros complexos supraventriculares prematuros isolados, de baixa carga e baixa complexidade.');
@@ -2742,7 +2811,7 @@ function contextoIA(){
   });
   const auto = textosAutomaticos();
   L.push('\n[RASCUNHO AUTOMÁTICO POR REGRAS — pode melhorar, corrigir ou descartar]\n' + JSON.stringify(auto));
-  if (st.modulos.ecg){ const g = avaliarECG(st.ecg, ctx); L.push('\n[ECG — RITMO E ALERTAS DE RAÇA/IDADE]\nRitmo: ' + st.ecg.ritmo + '; bloqueio: ' + (st.ecg.bloqueio||'ausente') + '; ST: ' + (st.ecg.st||'normal') + '\n' + g.alertas.join('\n') + (st.ecg.obs?'\nObservações: '+st.ecg.obs:'')); }
+  if (st.modulos.ecg){ const g = avaliarECG(st.ecg, ctx); L.push('\n[ECG — RITMO E ALERTAS DE RAÇA/IDADE]\nRitmo: ' + st.ecg.ritmo + '; bloqueio: ' + (st.ecg.bloqueio||'ausente') + '; ST: ' + (st.ecg.st||'normal') + '\n' + g.alertas.join('\n') + (st.ecg.obs?'\nObservações: '+st.ecg.obs:'') + (st.ecg.sugestao?'\nSugestão automática do equipamento (apenas apoio, avaliar criticamente): '+st.ecg.sugestao:'')); }
   if (st.modulos.us){ const res = avaliarUltrassom(st.us, ctx); L.push('\n[DIFERENCIAIS DA BIBLIOTECA POR ÓRGÃO]\n' + res.filter(r=>r.dd.length).map(r => r.nome+': '+r.dd.join('; ')).join('\n')); }
   return L.join('\n');
 }
