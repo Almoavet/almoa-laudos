@@ -260,9 +260,9 @@ body.com-laudo{overflow:hidden}
 .passos{margin:8px 0 4px 18px;padding:0;line-height:1.8}
 .ia-txt{width:100%;border:1px solid var(--borda);border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Consolas,monospace}
 a.btn{text-decoration:none}
-.ecg-drop{border:2px dashed var(--azul2);border-radius:12px;padding:18px;text-align:center;color:#4a5568;background:#f7faff;margin-bottom:10px}
-.ecg-drop.over{background:var(--azul-cl)}
-.ecg-drop .btn{margin-left:6px}
+.img-drop{border:2px dashed var(--azul2);border-radius:12px;padding:18px;text-align:center;color:#4a5568;background:#f7faff;margin-bottom:10px}
+.img-drop.over{background:var(--azul-cl)}
+.img-drop .btn{margin-left:6px}
 .ecg-imgs{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
 .ecg-imgs figure{margin:0;border:1px solid var(--borda);border-radius:10px;overflow:hidden;background:#fff}
 .ecg-imgs img{width:100%;display:block;max-height:520px;object-fit:contain;background:#fff}
@@ -278,6 +278,18 @@ a.btn{text-decoration:none}
 .ecg-imp summary,.ecg-comp summary{cursor:pointer;font-weight:600;color:var(--azul);font-size:13px}
 .ecg-imp textarea{width:100%;margin:8px 0;border:1px solid var(--borda);border-radius:8px;padding:8px;font:12.5px/1.4 ui-monospace,Consolas,monospace}
 .ecg-comp .grid{margin-top:10px}
+.img-grade{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 12px}
+.img-grade.larga{grid-template-columns:1fr}
+.img-grade figure{margin:0;border:1px solid var(--borda);border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.img-grade img{width:100%;display:block;aspect-ratio:4/3;object-fit:contain;background:#111}
+.img-grade.larga img{aspect-ratio:auto;max-height:520px;background:#fff}
+.img-grade figcaption{display:flex;flex-direction:column;gap:5px;padding:7px;border-top:1px solid var(--borda)}
+.img-grade figcaption input,.img-grade figcaption select{border:1px solid var(--borda);border-radius:6px;padding:4px 7px;font-size:12px;width:100%}
+.img-acts{display:flex;gap:4px;justify-content:flex-end}
+.f.inl{flex-direction:row;align-items:center;gap:8px;margin:4px 0}.f.inl select{width:auto;min-height:30px}
+.lg-grade{display:grid;gap:3mm}.lg-grade.c1{grid-template-columns:1fr}.lg-grade.c2{grid-template-columns:1fr 1fr}.lg-grade.c3{grid-template-columns:1fr 1fr 1fr}.lg-grade.c4{grid-template-columns:repeat(4,1fr)}
+.lg-grade.c2 .lg-fig,.lg-grade.c3 .lg-fig,.lg-grade.c4 .lg-fig{margin:0}
+.lg-grade.c2 img,.lg-grade.c3 img,.lg-grade.c4 img{background:#000;aspect-ratio:4/3;object-fit:contain}
 
 </style>
 </head>
@@ -1428,18 +1440,23 @@ function construirSnapshot(st){
         medidas:d.medidas.map(m => ({label:m.label, valor:m.valor, un:m.un, refTxt:m.ref?m.ref.txt:'', flag:m.flag, fn:m.ref?fonteIdx(m.ref.fonte):null})), alterado:d.alterado});
     }
     texto('us_imp','us','Impressão diagnóstica', st.textos.us_impressao);
+    const nomeOrg = id => id==='doppler' ? 'Doppler' : ((US_ORGAOS.find(o=>o.id===id)||{}).nome||'');
     texto('us_dd','us','Possibilidades diagnósticas', st.textos.us_dd);
+    if ((st.us.imagens||[]).length) S.secoes.push({key:'us_img', grupo:'us', titulo:'Imagens ultrassonográficas', tipo:'imagens', cols:+(st.us.img_cols||3),
+      imagens: st.us.imagens.map(i => ({src:i.src, legenda: i.legenda || nomeOrg(i.orgao)}))});
   }
   if (st.modulos.gest){
     const g = avaliarGestacao(st.gest, ctx);
     S.secoes.push({key:'gest', grupo:'gest', titulo:'Avaliação gestacional', tipo:'gest', linhas:g.linhas, estimativas:g.estimativas, alerta:g.alerta,
       fn: fonteIdx(GEST.formulas.fonte), texto: st.textos.gest || ''});
+    if ((st.gest.imagens||[]).length) S.secoes.push({key:'gest_img', grupo:'gest', titulo:'Imagens', tipo:'imagens', cols:+(st.gest.img_cols||3), imagens: st.gest.imagens.map(i => ({src:i.src, legenda:i.legenda||''}))});
   }
   if (st.modulos.eco){
     const e = avaliarEco(st.eco, ctx);
     S.secoes.push({key:'eco_med', grupo:'eco', titulo:'Medidas ecocardiográficas', tipo:'medidas',
       linhas: e.medidas.map(m => ({label:m.label, valor:m.valor, un:m.un, refTxt:m.ref?(m.ref.txt||fmtRef(m.ref)):'', flag:m.flag, fn:m.fonte?fonteIdx(m.fonte):null}))});
     texto('eco_txt','eco','Achados ecocardiográficos', st.textos.eco || [...e.linhas, ...e.classificacao].join('\n'));
+    if ((st.eco.imagens||[]).length) S.secoes.push({key:'eco_img', grupo:'eco', titulo:'Imagens', tipo:'imagens', cols:+(st.eco.img_cols||3), imagens: st.eco.imagens.map(i => ({src:i.src, legenda:i.legenda||''}))});
   }
   if (st.modulos.ecg){
     const g = avaliarECG(st.ecg, ctx), e = st.ecg;
@@ -1580,7 +1597,7 @@ function renderLaudo(meta, S, opts){
     } else if (s.tipo === 'kv'){
       html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div><table class="lg-tab"><tbody>${s.linhas.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="v">${esc(v)}</td></tr>`).join('')}</tbody></table></div>`;
     } else if (s.tipo === 'imagens'){
-      html += `<div class="lg-sec lg-imgs"><div class="lg-sec-t">${esc(s.titulo)}</div>${s.imagens.map(i=>`<figure class="lg-fig"><img src="${i.src}">${i.legenda?`<figcaption>${esc(i.legenda)}</figcaption>`:''}</figure>`).join('')}</div>`;
+      html += `<div class="lg-sec lg-imgs"><div class="lg-sec-t">${esc(s.titulo)}</div><div class="lg-grade c${s.cols||1}">${s.imagens.map((i,n)=>`<figure class="lg-fig"><img src="${i.src}">${(i.legenda||s.cols>1)?`<figcaption>${s.cols>1?'<b>'+(n+1)+'.</b> ':''}${esc(i.legenda||'')}</figcaption>`:''}</figure>`).join('')}</div></div>`;
     } else if (s.tipo === 'cito'){
       html += `<div class="lg-sec"><div class="lg-sec-t">${esc(s.titulo)}</div>`;
       if (s.blocos){
@@ -1858,12 +1875,13 @@ function formUS(){
     ${inp('us.tecnica','Técnica / equipamento',{ph:'Ex.: transdutores microconvexo 5–8 MHz e linear 7–12 MHz', cls:'s2'})}
   </div>
   <div class="org-tools"><button class="btn sm" data-usall="1">Marcar todos como normais</button><span class="mut">Cada órgão já começa normal; altere apenas o que foi encontrado.</span></div>
-  ${orgs.map(o => cardOrgao(o, 'us.orgaos.'+o.id, st.us.orgaos[o.id])).join('')}`;
+  ${orgs.map(o => cardOrgao(o, 'us.orgaos.'+o.id, st.us.orgaos[o.id])).join('')}
+  ${blocoImagens('us', 'Imagens ultrassonográficas', 'as imagens captadas (JPG/PNG ou PDF)')}`;
 }
 function formDoppler(){
   if (!st.us.doppler) st.us.doppler = {incluir:true, sel:{}, det:{}, med:{}, obs:''};
   const org = {id:'doppler', nome:'Avaliação Doppler', campos:DOPPLER.campos, medidas:DOPPLER.medidas};
-  return cardOrgao(org, 'us.doppler', st.us.doppler);
+  return cardOrgao(org, 'us.doppler', st.us.doppler) + (st.modulos.us ? '' : blocoImagens('us', 'Imagens do Doppler', 'as imagens captadas'));
 }
 function formGest(){
   const g = st.gest, esp = st.paciente.esp==='gato'?'gato':'cao';
@@ -1885,6 +1903,7 @@ function formGest(){
   <div class="sub2">Marcos de desenvolvimento</div>
   <div class="chips sm">${marcos.map(m => `<label class="chk"><input type="checkbox" data-marco="${esc(m)}" ${(g.marcos||[]).includes(m)?'checked':''}> ${esc(m)}</label>`).join('')}</div>
   ${inp('gest.obs','Observações',{type:'area', rows:2})}
+  ${blocoImagens('gest', 'Imagens do exame gestacional', 'as imagens captadas')}
   <div class="org-prev"><div class="org-prev-h">Resultado calculado</div><div class="org-txt">${res.linhas.map(esc).join('<br>')||'<span class="mut">Preencha as medidas.</span>'}${res.estimativas.length?'<br><br>'+res.estimativas.map(e=>esc(e.metodo)+' → '+(e.ig!=null?e.ig+' dias de gestação':'≈ '+e.dap+' dias para o parto')).join('<br>'):''}</div>
   ${res.alerta.length?`<div class="alerta">${res.alerta.map(esc).join('<br>')}</div>`:''}<div class="mut small">Fórmulas: ${esc(GEST.formulas.fonte)}; ${esc(GEST.luvoni.fonte)}.</div></div>`;
 }
@@ -1920,6 +1939,7 @@ function formEco(){
   return campos + `
     <div class="grid g2">${inp('eco.valvas','Valvas (descrição)',{type:'area',rows:2})}${inp('eco.pericardio','Pericárdio / efusões',{type:'area',rows:2})}</div>
     ${inp('eco.obs','Observações',{type:'area',rows:2})}
+    ${blocoImagens('eco', 'Imagens do ecocardiograma', 'as imagens captadas')}
     <div class="org-prev"><div class="org-prev-h">Cálculos e classificação</div>
       <table class="mini-tab">${res.medidas.map(m=>`<tr><td>${esc(m.label)}</td><td class="${m.flag}">${fmtNum(m.valor)} ${esc(m.un)}</td><td>${m.ref?esc(m.ref.txt||fmtRef(m.ref)):''}</td></tr>`).join('')}</table>
       ${res.classificacao.length?`<div class="org-txt">${res.classificacao.map(esc).join('<br>')}</div>`:''}
@@ -2255,25 +2275,56 @@ function formECG(){
   <div class="chips sm">${inp('ecg.sve_pares','Pares supraventriculares',{type:'check'})}${inp('ecg.sve_salvas','Salvas/TSV paroxística',{type:'check'})}
     ${inp('ecg.ve_pares','Pares ventriculares',{type:'check'})}${inp('ecg.ve_salvas','Salvas/TV paroxística',{type:'check'})}${inp('ecg.ve_bigem','Bigeminismo',{type:'check'})}${inp('ecg.ve_ront','R sobre T',{type:'check'})}${inp('ecg.ve_multi','CVPs multiformes',{type:'check'})}</div>
   ${inp('ecg.obs','Observações do traçado',{type:'area', rows:2, ph:'Ex.: artefatos de movimento em DIII; tremor muscular'})}
-  <div class="sub2">Traçados (imagens que vão no laudo)</div>
-  <div class="ecg-drop" id="ecg-drop" tabindex="0">
-    <b>Arraste aqui</b> a imagem do traçado ou o <b>PDF do eletrocardiógrafo</b>, <b>cole com Ctrl+V</b> ou
-    <label class="btn sm ghost">escolha o arquivo<input type="file" id="ecg-file" accept="image/*,application/pdf" multiple hidden></label>
-  </div>
-  <div class="ecg-imgs">${(e.imagens||[]).map((im,i)=>`<figure><img src="${im.src}"><figcaption><input data-imgleg="${i}" value="${esc(im.legenda||'')}" placeholder="Legenda (ex.: DI, DII, DIII, aVR, aVL, aVF — 25 mm/s, 10 mm/mV)"><button class="mini" data-imgdel="${i}">remover</button></figcaption></figure>`).join('')}</div>
+  ${blocoImagens('ecg', 'Traçados (imagens que vão no laudo)', 'a imagem do traçado ou o <b>PDF do eletrocardiógrafo</b>')}
   <div class="org-prev"><div class="org-prev-h">Interpretação automática</div><div class="org-txt">${res.achados.map(esc).join('<br>')||'<span class="mut">Preencha os parâmetros.</span>'}</div>
   ${res.dd.length?`<div class="dd"><b>Considerar:</b> ${res.dd.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}</div>`;
 }
 
-/* ---------- imagens: arquivo, PDF, colar ---------- */
-function comprimirImagem(src, maxW){
+document.addEventListener('click', e => { if (e.target.id === 'ecg-colar-ok') aplicarImportECG(importarTextoECG(document.getElementById('ecg-colar').value), 'colar'); });
+
+/* =====================================================================
+   IMAGENS DO LAUDO — ECG, ultrassom, gestacional, ecocardiograma
+   Arrastar, colar (Ctrl+V), escolher arquivos ou PDF; legenda e órgão.
+   ===================================================================== */
+let ALVO_IMG = null;   // último bloco de imagens usado (para o Ctrl+V)
+const IMG_CFG = { ecg:{maxW:1800, q:0.85}, us:{maxW:1100, q:0.8}, gest:{maxW:1100, q:0.8}, eco:{maxW:1100, q:0.8} };
+
+function imgsDe(alvo){
+  const base = alvo==='ecg' ? (st.ecg = st.ecg || {}) : alvo==='us' ? st.us : alvo==='gest' ? st.gest : st.eco;
+  if (!base.imagens) base.imagens = [];
+  return base.imagens;
+}
+function opcoesOrgaoImg(alvo, atual){
+  if (alvo !== 'us') return '';
+  const orgs = [['','— geral —'], ...orgaosAplicaveis().map(o => [o.id, o.nome]), ['doppler','Doppler']];
+  return `<select data-imgorg="${alvo}">${orgs.map(([v,t]) => `<option value="${v}" ${v===atual?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+}
+function blocoImagens(alvo, titulo, oque){
+  const imgs = imgsDe(alvo);
+  const grade = alvo==='ecg' ? '' : `<label class="f inl"><span>Imagens por linha no laudo</span><select data-k="${alvo==='us'?'us':alvo}.img_cols">${[2,3,4].map(n=>`<option ${String((alvo==='us'?st.us:st[alvo]).img_cols||3)===String(n)?'selected':''}>${n}</option>`).join('')}</select></label>`;
+  return `
+  <div class="sub2">${titulo}</div>
+  <div class="img-drop" data-imgalvo="${alvo}" tabindex="0">
+    <b>Arraste aqui</b> ${oque}, <b>cole com Ctrl+V</b> ou
+    <label class="btn sm ghost">escolha os arquivos<input type="file" data-imgfile="${alvo}" accept="image/*,application/pdf" multiple hidden></label>
+    ${imgs.length?`<span class="mut"> • ${imgs.length} imagem(ns)</span>`:''}
+  </div>
+  ${grade}
+  <div class="img-grade ${alvo==='ecg'?'larga':''}">${imgs.map((im,i)=>`<figure draggable="false"><img src="${im.src}"><figcaption>
+    ${opcoesOrgaoImg(alvo, im.orgao||'').replace('data-imgorg="'+alvo+'"', 'data-imgorg="'+alvo+'" data-i="'+i+'"')}
+    <input data-imgleg="${alvo}" data-i="${i}" value="${esc(im.legenda||'')}" placeholder="Legenda">
+    <span class="img-acts">${i>0?`<button class="mini" data-imgmov="${alvo}" data-i="${i}" data-d="-1" title="Mover para antes">◀</button>`:''}${i<imgs.length-1?`<button class="mini" data-imgmov="${alvo}" data-i="${i}" data-d="1" title="Mover para depois">▶</button>`:''}<button class="mini" data-imgdel="${alvo}" data-i="${i}">remover</button></span>
+  </figcaption></figure>`).join('')}</div>`;
+}
+
+function comprimirImagem(src, maxW, q){
   return new Promise((ok, erro) => {
     const img = new Image(); img.onload = () => {
       const k = Math.min(1, (maxW||1800)/img.width); const c = document.createElement('canvas');
       c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height);
-      ok(c.toDataURL('image/jpeg', 0.85));
-    }; img.onerror = () => erro(new Error('Imagem inválida.')); img.src = src;
+      ok(c.toDataURL('image/jpeg', q||0.85));
+    }; img.onerror = () => erro(new Error('Formato de imagem não suportado (use JPG ou PNG; DICOM precisa ser exportado como imagem).')); img.src = src;
   });
 }
 function carregarPdfJs(){
@@ -2282,56 +2333,145 @@ function carregarPdfJs(){
     s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; ok(); };
     s.onerror = () => erro(new Error('Não foi possível carregar o leitor de PDF (sem internet?).')); document.head.appendChild(s); });
 }
-async function pdfParaImagens(file){
+async function pdfParaImagens(file, alvo){
   await carregarPdfJs();
   const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise;
-  const out = [];
-  try {
-    let txt = '';
-    for (let i = 1; i <= pdf.numPages; i++){ const tc = await (await pdf.getPage(i)).getTextContent(); txt += ' ' + tc.items.map(x => x.str).join(' '); }
-    const ach = importarTextoECG(txt);
-    const n = Object.keys(ach).filter(k=>k!=='sugestao').length;
-    if (n >= 3 && confirm('Encontrei ' + n + ' parâmetros no PDF (HR, P, QRS, PR, QT, eixos, contagens). Preencher os campos automaticamente?')) aplicarImportECG(ach, 'pdf');
-  } catch(e){ console.warn('PDF sem texto legível', e); }
+  if (alvo === 'ecg'){
+    try {
+      let txt = '';
+      for (let i = 1; i <= pdf.numPages; i++){ const tc = await (await pdf.getPage(i)).getTextContent(); txt += ' ' + tc.items.map(x => x.str).join(' '); }
+      const ach = importarTextoECG(txt); const n = Object.keys(ach).filter(k=>k!=='sugestao').length;
+      if (n >= 3 && confirm('Encontrei ' + n + ' parâmetros no PDF (HR, P, QRS, PR, QT, eixos, contagens). Preencher os campos automaticamente?')) aplicarImportECG(ach, 'pdf');
+    } catch(e){ console.warn('PDF sem texto legível', e); }
+  }
+  const cfg = IMG_CFG[alvo] || IMG_CFG.ecg, out = [];
   for (let i = 1; i <= pdf.numPages; i++){
     const pg = await pdf.getPage(i); const vp = pg.getViewport({scale: 2});
     const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
     await pg.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
-    out.push({src: await comprimirImagem(c.toDataURL('image/png'), 1800), legenda: 'Traçado — ' + file.name + (pdf.numPages>1?' (pág. '+i+')':'')});
+    out.push({src: await comprimirImagem(c.toDataURL('image/png'), cfg.maxW, cfg.q), legenda: alvo==='ecg' ? 'Traçado' + (pdf.numPages>1?' (pág. '+i+')':'') : ''});
   }
   return out;
 }
-async function adicionarArquivosECG(files){
-  if (!st.ecg) st.ecg = {ritmo:'sinusal', imagens:[]};
-  st.ecg.imagens = st.ecg.imagens || [];
+async function adicionarArquivos(alvo, files){
+  const lista = imgsDe(alvo), cfg = IMG_CFG[alvo] || IMG_CFG.ecg;
+  let n = 0;
   for (const f of files){
     try {
       if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)){
-        const imgs = await pdfParaImagens(f);
-        if (imgs.length > 1) { const manter = prompt(`O PDF tem ${imgs.length} páginas. Quais incluir? (ex.: 2 ou 1,2 — vazio = todas)`, String(imgs.length)); const sel = manter ? manter.split(/[,\s]+/).map(x=>parseInt(x)-1).filter(i=>imgs[i]) : imgs.map((_,i)=>i); sel.forEach(i => st.ecg.imagens.push(imgs[i])); }
-        else st.ecg.imagens.push(...imgs);
-      } else if (f.type.startsWith('image/')){
+        const imgs = await pdfParaImagens(f, alvo);
+        if (imgs.length > 1) { const r = prompt(`O PDF tem ${imgs.length} páginas. Quais incluir? (ex.: 2 ou 1,2 — vazio = todas)`, alvo==='ecg' ? String(imgs.length) : ''); const sel = r ? r.split(/[,\s]+/).map(x=>parseInt(x)-1).filter(i=>imgs[i]) : imgs.map((_,i)=>i); sel.forEach(i => lista.push(imgs[i])); n += sel.length; }
+        else { lista.push(...imgs); n += imgs.length; }
+      } else if ((f.type||'').startsWith('image/')){
         const src = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
-        st.ecg.imagens.push({src: await comprimirImagem(src, 1800), legenda:''});
-      }
+        lista.push({src: await comprimirImagem(src, cfg.maxW, cfg.q), legenda:'', orgao:''}); n++;
+      } else toast('Arquivo ignorado (não é imagem nem PDF): ' + esc(f.name), 'err');
     } catch(err){ toast('Erro ao ler ' + esc(f.name) + ': ' + esc(err.message), 'err'); }
   }
-  rerenderModulo('ecg');
+  ALVO_IMG = alvo;
+  rerenderModulo(alvo);
+  if (n) toast(n + ' imagem(ns) adicionada(s).', 'ok');
 }
-document.addEventListener('change', e => { if (e.target.id === 'ecg-file') adicionarArquivosECG([...e.target.files]); });
-document.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('#ecg-drop')) { e.preventDefault(); e.target.closest('#ecg-drop').classList.add('over'); } });
-document.addEventListener('dragleave', e => { if (e.target.closest && e.target.closest('#ecg-drop')) e.target.closest('#ecg-drop').classList.remove('over'); });
-document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('#ecg-drop'); if (!d) return; e.preventDefault(); d.classList.remove('over'); adicionarArquivosECG([...e.dataTransfer.files]); });
+const alvoDe = el => { const d = el && el.closest && el.closest('[data-imgalvo]'); return d ? d.dataset.imgalvo : null; };
+document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.imgfile) { adicionarArquivos(t.dataset.imgfile, [...t.files]); return; }
+  if (t.dataset && t.dataset.imgorg) { const im = imgsDe(t.dataset.imgorg)[+t.dataset.i]; im.orgao = t.value; const o = US_ORGAOS.find(x=>x.id===t.value); if (o && !im.legenda) { im.legenda = o.nome; const inpL = t.parentElement.querySelector('[data-imgleg]'); if (inpL) inpL.value = o.nome; } } });
+document.addEventListener('dragover', e => { const d = e.target.closest && e.target.closest('[data-imgalvo]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', e => { const d = e.target.closest && e.target.closest('[data-imgalvo]'); if (d) d.classList.remove('over'); });
+document.addEventListener('drop', e => { const d = e.target.closest && e.target.closest('[data-imgalvo]'); if (!d) return; e.preventDefault(); d.classList.remove('over'); adicionarArquivos(d.dataset.imgalvo, [...e.dataTransfer.files]); });
+document.addEventListener('focusin', e => { const a = alvoDe(e.target); if (a) ALVO_IMG = a; });
+document.addEventListener('mousedown', e => { const a = alvoDe(e.target); if (a) ALVO_IMG = a; });
 document.addEventListener('paste', e => {
-  if (!st.modulos || !st.modulos.ecg) return;
   const t = e.target; if (t && (t.tagName==='TEXTAREA' || (t.tagName==='INPUT' && t.type!=='file'))) return;
-  const files = [...(e.clipboardData||{}).items||[]].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile());
-  if (files.length){ e.preventDefault(); adicionarArquivosECG(files); toast('Imagem colada no laudo de ECG.'); }
+  const files = [...((e.clipboardData||{}).items||[])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile());
+  if (!files.length) return;
+  const ativos = ['us','gest','eco','ecg'].filter(m => st.modulos && st.modulos[m]);
+  const alvo = ALVO_IMG && st.modulos[ALVO_IMG] ? ALVO_IMG : (ativos.length===1 ? ativos[0] : null);
+  if (!alvo) { if (ativos.length) toast('Clique primeiro na área de imagens do exame onde a imagem deve entrar e cole de novo.', 'err'); return; }
+  e.preventDefault(); adicionarArquivos(alvo, files);
 });
-document.addEventListener('click', e => { const b = e.target.closest('[data-imgdel]'); if (!b) return; st.ecg.imagens.splice(+b.dataset.imgdel, 1); rerenderModulo('ecg'); });
-document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.imgleg !== undefined) st.ecg.imagens[+e.target.dataset.imgleg].legenda = e.target.value; });
+document.addEventListener('click', e => {
+  const del = e.target.closest('[data-imgdel]'); if (del) { imgsDe(del.dataset.imgdel).splice(+del.dataset.i, 1); rerenderModulo(del.dataset.imgdel); return; }
+  const mv = e.target.closest('[data-imgmov]'); if (mv) { const l = imgsDe(mv.dataset.imgmov), i = +mv.dataset.i, j = i + (+mv.dataset.d); [l[i], l[j]] = [l[j], l[i]]; rerenderModulo(mv.dataset.imgmov); }
+});
+document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.imgleg) imgsDe(t.dataset.imgleg)[+t.dataset.i].legenda = t.value; });
 
-document.addEventListener('click', e => { if (e.target.id === 'ecg-colar-ok') aplicarImportECG(importarTextoECG(document.getElementById('ecg-colar').value), 'colar'); });
+/* =====================================================================
+   IMPORTAÇÃO DA FICHA DO VETSMART (texto copiado da tela do paciente)
+   Preenche: nome, espécie, raça, sexo, castração, idade (pela data de
+   nascimento), peso, microchip, ID Vetsmart e nome do tutor.
+   Não guarda CPF nem telefone do tutor.
+   ===================================================================== */
+function idadeDeNascimento(dn, ref){
+  const d = new Date(dn), r = ref ? new Date(ref) : new Date();
+  if (isNaN(d) || isNaN(r) || r < d) return '';
+  const dias = Math.floor((r - d) / 86400000);
+  if (dias < 14) return dias + (dias===1?' dia':' dias');
+  if (dias < 60) return Math.floor(dias/7) + ' semanas';
+  let meses = (r.getFullYear()-d.getFullYear())*12 + (r.getMonth()-d.getMonth()); if (r.getDate() < d.getDate()) meses--;
+  if (meses < 12) return meses + (meses===1?' mês':' meses');
+  const a = Math.floor(meses/12), m = meses % 12;
+  return a + (a===1?' ano':' anos') + (m ? ' e ' + m + (m===1?' mês':' meses') : '');
+}
+function importarVetsmart(txt){
+  const L = String(txt||'').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const vazio = v => !v || /^n[ãa]o preenchido$/i.test(v);
+  const depois = rot => { const i = L.findIndex(x => x.toLowerCase() === rot.toLowerCase()); return i >= 0 && i+1 < L.length && !vazio(L[i+1]) ? L[i+1] : null; };
+  const r = {}, avisos = [];
+  const idl = L.findIndex(x => /^\(ID\s*\d+\)$/i.test(x));
+  if (idl > 0) { r.nome = L[idl-1].toUpperCase(); r.vetsmart_id = L[idl].match(/\d+/)[0]; }
+  else if (L[0] && !/:/.test(L[0])) r.nome = L[0].toUpperCase();
+  const linhaResumo = L.find(x => x.includes('|'));
+  if (linhaResumo){
+    const partes = linhaResumo.split('|').map(x => x.trim());
+    const rc = partes[0];
+    if (/sem ra[çc]a definida|\(SRD\)/i.test(rc)) r.raca = 'SRD';
+    else { const par = rc.match(/\(([^)]+)\)\s*$/); r.raca = (par ? par[1] : rc.replace(/\s*Porte\s+\S+.*$/i,'')).trim().toUpperCase(); }
+    partes.slice(1).forEach(p => {
+      if (/kg/i.test(p)) r.peso = p.replace(/[^\d.,]/g,'').replace(',', '.');
+      else if (/(ano|m[eê]s|meses|dia|semana)/i.test(p)) r.idade_txt = p;
+    });
+  }
+  const dn = depois('Data de Nascimento');
+  if (dn) { const m = dn.match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) { r.nascimento = `${m[3]}-${m[2]}-${m[1]}`; const ref = st.paciente.data || new Date(); const id = idadeDeNascimento(r.nascimento, ref); if (id) r.idade_txt = id; } }
+  const sx = depois('Sexo'); if (sx) r.sexo = /f[êe]mea/i.test(sx) ? 'F' : 'M';
+  const ca = depois('Castrado'); if (ca) r.castrado = /^sim/i.test(ca); else avisos.push('castração não informada no Vetsmart');
+  const es = depois('Espécie'); if (es) r.esp = /felin|gato/i.test(es) ? 'gato' : 'cao'; else avisos.push('espécie não encontrada');
+  const mc = depois('Microchip'); if (mc) r.microchip = mc;
+  const tutor = depois('Nome'); if (tutor) r.resp = tutor;
+  if (!r.peso) avisos.push('peso não encontrado');
+  return {r, avisos};
+}
+function aplicarVetsmart(txt){
+  const {r, avisos} = importarVetsmart(txt);
+  const campos = Object.keys(r).filter(k => !['vetsmart_id','nascimento'].includes(k));
+  if (campos.length < 2) { toast('Não reconheci a ficha do Vetsmart. Copie a tela do paciente a partir do nome do animal.', 'err'); return false; }
+  const p = st.paciente;
+  ['nome','raca','peso','idade_txt','sexo','castrado','esp','microchip','resp'].forEach(k => { if (r[k] !== undefined) p[k] = r[k]; });
+  if (r.vetsmart_id) p.id_exame = 'Vetsmart ' + r.vetsmart_id;
+  if (r.nascimento) p.nascimento = r.nascimento;
+  renderNovo();
+  toast('Ficha do Vetsmart importada: ' + campos.length + ' campo(s).' + (avisos.length ? '<br><b>Confira:</b> ' + esc(avisos.join('; ')) + '.' : ''), avisos.length ? '' : 'ok');
+  return true;
+}
+function modalVetsmart(){
+  const m = document.getElementById('modal');
+  m.innerHTML = `<div class="modal-box"><h2>Importar ficha do Vetsmart</h2>
+    <p class="mut">Na ficha do paciente no Vetsmart, selecione o texto (do nome do animal até os dados do responsável), copie e cole aqui. CPF e telefone do tutor são ignorados.</p>
+    <textarea class="ia-txt" id="vs-txt" rows="12" placeholder="Siobhan&#10;(ID 8196394)&#10;Sem Raça Definida Porte M (SRD) | 5 meses | 3.2 kg&#10;..."></textarea>
+    <div class="modal-acts"><button class="btn ghost" data-fecha-modal="1">Cancelar</button><button class="btn" id="vs-ok">Preencher paciente</button></div></div>`;
+  m.hidden = false;
+  m.onclick = ev => { if (ev.target.dataset.fechaModal || ev.target===m) m.hidden = true; };
+  m.querySelector('#vs-ok').onclick = () => { if (aplicarVetsmart(m.querySelector('#vs-txt').value)) m.hidden = true; };
+  setTimeout(() => m.querySelector('#vs-txt').focus(), 50);
+}
+/* colar direto em qualquer campo do paciente também funciona */
+document.addEventListener('paste', e => {
+  if (!e.target.closest || !e.target.closest('#view-novo')) return;
+  if (e.target.tagName === 'TEXTAREA') return;
+  const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text') : '';
+  if (t && /\(ID\s*\d+\)/i.test(t) && /(ACESSAR RESPONS|Data de Nascimento|Esp[ée]cie)/i.test(t)) { e.preventDefault(); aplicarVetsmart(t); }
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-acao="vetsmart"]')) modalVetsmart(); });
 
 /* =====================================================================
    APP — estado, eventos, Supabase, consulta, reimpressão, IA, assinatura
@@ -2469,7 +2609,7 @@ function renderNovo(){
     <div class="pg-h"><h1>${titulo}</h1>${st.id?'<button class="btn ghost" data-acao="novo">+ Novo laudo</button>':''}</div>
     ${st.id && st.assinatura ? '<div class="aviso">Este laudo está assinado. Salvar alterações remove a assinatura — será preciso assinar novamente.</div>':''}
     ${st.id && st.legado ? '<div class="aviso">Laudo da versão anterior: ao salvar a edição, serão aplicadas as referências atuais.</div>':''}
-    <section class="card"><div class="card-h">Paciente</div>${formPaciente()}</section>
+    <section class="card"><div class="card-h">Paciente <button class="btn sm ghost" data-acao="vetsmart" style="margin-left:auto">📋 Colar ficha do Vetsmart</button></div>${formPaciente()}</section>
     <section class="card"><div class="card-h">Exames deste laudo</div>${formModulos()}</section>
     ${Object.entries(SECOES_FORM).filter(([k]) => st.modulos[k]).map(([k,[t,fn]]) => `<section class="card" id="sec-${k}"><div class="card-h">${t}</div><div class="card-b" data-mod-body="${k}">${fn()}</div></section>`).join('')}
     ${Object.values(st.modulos).some(Boolean) ? `<section class="card"><div class="card-h">Textos do laudo <span class="mut">— preenchidos automaticamente; edite à vontade ou use o Claude</span></div><div id="textos">${formTextos()}</div></section>` : '<div class="vazio">Selecione acima os exames que entram neste laudo.</div>'}
