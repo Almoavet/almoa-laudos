@@ -2484,7 +2484,7 @@ const CFG_PADRAO = {
   clinica_nome: 'Almoa Medicina Veterinária Ltda.',
   clinica_cnpj: 'CNPJ 56.038.125/0001-65',
   clinica_end: 'Rua Coronel Lisboa, 735 — Vila Mariana — São Paulo/SP — CEP 04020-041',
-  clinica_contato: 'contato@almoa.com.br',
+  clinica_contato: 'almoa@diasonline.com.br • WhatsApp (11) 91624-0011',
   resp_nome: 'Dr. Dnilson Carlos Dias', resp_crmv: 'CRMV-SP 74.780',
   responsaveis: [{nome:'Dr. Dnilson Carlos Dias', crmv:'CRMV-SP 74.780'}],
   disc_lab: 'Os resultados devem ser interpretados pelo médico-veterinário responsável, em conjunto com o histórico e o exame clínico. Intervalos de referência variam conforme método e analisador.',
@@ -2493,6 +2493,8 @@ const CFG_PADRAO = {
 let CFG = Object.assign({}, CFG_PADRAO);
 try { Object.assign(CFG, JSON.parse(localStorage.getItem('almoa_cfg_v2')||'{}')); } catch(e){}
 try { REF_OVERRIDES = JSON.parse(localStorage.getItem('almoa_refs_v2')||'{}'); } catch(e){}
+function corrigirContato(){ if (!CFG.clinica_contato || /contato@almoa\.com\.br/i.test(CFG.clinica_contato)) CFG.clinica_contato = CFG_PADRAO.clinica_contato; }
+corrigirContato();
 
 /* ---------------- estado ---------------- */
 function agoraLocal(){ const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); }
@@ -3154,7 +3156,7 @@ async function carregarConfigRemota(){
     const rows = await sbJson('/rest/v1/almoa_config?select=chave,valor');
     rows.forEach(r => {
       if (r.chave==='referencias' && r.valor) { REF_OVERRIDES = r.valor; localStorage.setItem('almoa_refs_v2', JSON.stringify(r.valor)); }
-      if (r.chave==='clinica' && r.valor) { const pin = CFG.ia_pin; Object.assign(CFG, r.valor); CFG.ia_pin = pin; localStorage.setItem('almoa_cfg_v2', JSON.stringify(CFG)); }
+      if (r.chave==='clinica' && r.valor) { const pin = CFG.ia_pin; Object.assign(CFG, r.valor); CFG.ia_pin = pin; corrigirContato(); localStorage.setItem('almoa_cfg_v2', JSON.stringify(CFG)); }
     });
   } catch(e){ console.warn('almoa_config indisponível:', e.message); }
 }
